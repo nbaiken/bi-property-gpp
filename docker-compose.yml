@@ -14,6 +14,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
 
   # S3-совместимое хранилище для файлов (RustFS; образы MinIO больше не
   # публикуются в Docker Hub). В бою — внешний S3 bucket, см. .env.
@@ -28,6 +29,7 @@ services:
     ports:
       - "${S3_HOST_PORT:-9100}:9000"
       - "${S3_CONSOLE_HOST_PORT:-9101}:9001"
+    restart: unless-stopped
 
   backend:
     build: ./backend
