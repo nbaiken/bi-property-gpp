@@ -286,6 +286,8 @@ class Task(models.Model):
     actual_start = models.DateField(null=True, blank=True)
     actual_finish = models.DateField(null=True, blank=True)
     in_progress = models.BooleanField(default=False)
+    completed_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    completed_at = models.DateTimeField(null=True, blank=True)
     is_custom = models.BooleanField(default=False, help_text="Добавлена вне шаблона.")
     is_deleted = models.BooleanField(default=False)
 

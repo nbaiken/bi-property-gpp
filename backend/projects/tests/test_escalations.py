@@ -98,6 +98,35 @@ class TierTests(TestCase):
         e.hold_until = timezone.localdate() - timedelta(days=1)  # срок стопа прошёл — снова в работе
         self.assertEqual(e.stage, "work")
 
+    def test_undo_done_same_day_by_author(self):
+        from projects import services
+        self.t.assignee = self.manager
+        self.t.in_progress = True
+        self.t.actual_start = timezone.localdate()
+        self.t.save()
+        services.complete(self.t, self.manager)
+        other = mk("x@x", Role.DEV_MANAGER)
+        with self.assertRaises(PermissionDenied):
+            services.reopen(self.t, other)
+        services.reopen(self.t, self.manager)  # случайное нажатие — отметивший возвращает сам
+        self.t.refresh_from_db()
+        self.assertIsNone(self.t.actual_finish)
+        self.assertTrue(self.t.in_progress)  # начатая задача — снова «В работе»
+        services.complete(self.t, self.manager)
+        self.t.refresh_from_db()
+        self.t.completed_at -= timedelta(days=1)  # на следующий день — уже только владелец
+        self.t.save()
+        with self.assertRaises(PermissionDenied):
+            services.reopen(self.t, self.manager)
+        services.reopen(self.t, self.owner)
+
+    def test_undo_returns_unstarted_task_to_plan(self):
+        from projects import services
+        services.complete(self.t, self.manager)
+        services.reopen(self.t, self.manager)
+        self.t.refresh_from_db()
+        self.assertFalse(self.t.in_progress)
+
     def test_auto_overdue_opens_and_closes(self):
         self.t.forecast_finish = timezone.localdate() - timedelta(days=3)
         self.t.save()

@@ -26,7 +26,8 @@ import { api } from "../api";
 import { notifyError } from "../components/common";
 import { TaskDrawer } from "../components/TaskDrawer";
 import { openShift } from "../components/TaskDialogs";
-import { taskAction, TaskDue, TaskMainAction } from "../components/taskui";
+import { canUndo, taskAction, TaskDue, TaskMainAction } from "../components/taskui";
+import { useAuth } from "../auth/AuthContext";
 import { dueText, fmtDate, iso } from "../lib";
 import type { PersonalTask, ProjectRow, Task } from "../types";
 
@@ -102,6 +103,7 @@ function PersonalForm({ item, projects, onDone }: { item?: PersonalTask; project
 /** Мои задачи — канбан по проектам: просрочено → запланировано → в работе → готово. */
 export default function MyTasksPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [own, setOwn] = useState<PersonalTask[]>([]);
   const [myProjects, setMyProjects] = useState<ProjectRow[]>([]);
@@ -156,6 +158,7 @@ export default function MyTasksPage() {
     if (i.task) {
       if (c === "doing") taskAction(i.task, "start", load);
       else if (c === "done") taskAction(i.task, "complete", load);
+      else if (i.task.done) taskAction(i.task, "reopen", load);
       else if (i.task.state === "in_progress") taskAction(i.task, "stop", load);
     } else if (i.own) {
       api.patch(`/personal-tasks/${i.own.id}/`, { state: c === "doing" ? "doing" : c === "done" ? "done" : "todo" }).then(load).catch(notifyError);
@@ -179,6 +182,9 @@ export default function MyTasksPage() {
           {p.state === "todo" && <Button size="xs" variant="light" color="royal" leftSection="▶" onClick={() => move({ key: "", col, projectId: null, projectName: "", due: null, own: p }, "doing")}>Начать</Button>}
           {p.state !== "done" && <Button size="xs" color="teal" leftSection="✓" onClick={() => move({ key: "", col, projectId: null, projectName: "", due: null, own: p }, "done")}>Выполнено</Button>}
           {p.state === "done" && <Badge size="lg" color="teal" variant="light">✓ {fmtDate(p.done_at)}</Badge>}
+          {p.state === "done" && (
+            <Button size="xs" variant="subtle" color="gray" onClick={() => move({ key: "", col, projectId: null, projectName: "", due: null, own: p }, "todo")}>↩ Вернуть</Button>
+          )}
         </Group>
       </>
     );
@@ -211,7 +217,7 @@ export default function MyTasksPage() {
               {i.task.files_count > 0 && <Text size="xs" c="indigo">📎 {i.task.files_count}</Text>}
               {!i.task.done && <Text size="xs" c="dimmed" td="underline" className="clickable" onClick={() => openShift(i.task!, load)}>перенести</Text>}
             </Group>
-            <TaskMainAction t={i.task} canEdit onDone={load} />
+            <TaskMainAction t={i.task} canEdit undo={canUndo(i.task, user?.id)} onDone={load} />
           </Group>
         </>
       ) : ownCard(i.own!, i.col)}

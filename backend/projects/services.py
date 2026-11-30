@@ -224,8 +224,9 @@ def complete(task, user, on: date | None = None):
     if on < today and not perm.can_manage(user, project):
         raise PermissionDenied("Факт задним числом ставит владелец проекта или директор.")
     task.actual_finish, task.in_progress = on, False
-    task.actual_start = task.actual_start or min(on, task.forecast_start or on)
-    task.save(update_fields=["actual_finish", "in_progress", "actual_start"])
+    # actual_start не трогаем: он есть только у начатых задач — по нему «Вернуть» восстанавливает статус
+    task.completed_by, task.completed_at = user, timezone.now()
+    task.save(update_fields=["actual_finish", "in_progress", "completed_by", "completed_at"])
     log(project, user, "Задача выполнена", f"факт {_d(on)}", task=task)
     if task.milestone_id:
         notify(project.owner, f"«{project.name}»: веха {task.milestone.code} «{task.milestone.name}» закрыта", project, task, actor=user)
@@ -259,10 +260,12 @@ def stop(task, user):
 
 @transaction.atomic
 def reopen(task, user):
-    if not perm.can_manage(user, task.project):
-        raise PermissionDenied("Снять отметку может владелец проекта или директор.")
-    task.actual_finish = None
-    task.save(update_fields=["actual_finish"])
+    if not perm.can_reopen(user, task):
+        raise PermissionDenied("Вернуть задачу может отметивший её в тот же день, позже — владелец проекта или директор.")
+    # возвращается туда, где была: начатая — «В работе», иначе — в план
+    task.actual_finish, task.in_progress = None, bool(task.actual_start and task.actual_start <= timezone.localdate())
+    task.completed_by = task.completed_at = None
+    task.save(update_fields=["actual_finish", "in_progress", "completed_by", "completed_at"])
     log(task.project, user, "Отметка о выполнении снята", task=task)
 
 

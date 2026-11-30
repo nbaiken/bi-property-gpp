@@ -18,7 +18,7 @@ import type { Phase, ProjectDetail, Task, TaskState } from "../types";
 import { HScroll, notifyError, notifyOk, PersonSelect } from "./common";
 import { openAddTask, openBaseline, openCompleteWithDate, openRaise, openShift } from "./TaskDialogs";
 import { TaskDrawer } from "./TaskDrawer";
-import { TaskDue, TaskMainAction, TaskStateBadge } from "./taskui";
+import { canUndo, TaskDue, TaskMainAction, TaskStateBadge } from "./taskui";
 
 type Mode = "phases" | "kt" | "all";
 type Filter = "all" | "active" | "overdue" | "mine";
@@ -163,7 +163,7 @@ export function TaskTable({ project, userId, onChanged }: { project: ProjectDeta
                       </Group>
                     </Table.Td>
                     <Table.Td>
-                      <TaskStateBadge t={t} canEdit={canTask(t)} canReopen={can.manage} onDone={onChanged} />
+                      <TaskStateBadge t={t} canEdit={canTask(t)} canReopen={can.manage} userId={userId} onDone={onChanged} />
                     </Table.Td>
                     <Table.Td><TaskDue t={t} /></Table.Td>
                     <Table.Td>
@@ -179,7 +179,7 @@ export function TaskTable({ project, userId, onChanged }: { project: ProjectDeta
                       )}
                     </Table.Td>
                     <Table.Td className="col-done">
-                      {!t.is_deleted && <TaskMainAction t={t} canEdit={canTask(t)} onDone={onChanged} />}
+                      {!t.is_deleted && <TaskMainAction t={t} canEdit={canTask(t)} undo={canUndo(t, userId, can.manage)} onDone={onChanged} />}
                     </Table.Td>
                     <Table.Td>
                       {(canTask(t) || can.edit_baseline || (t.is_deleted && can.work)) && (

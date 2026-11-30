@@ -122,6 +122,8 @@ export interface Task {
   comments_count: number;
   files_count: number;
   escalation_level: number | null;
+  completed_by: number | null;
+  completed_at: string | null;
 }
 
 export interface PersonalTask {

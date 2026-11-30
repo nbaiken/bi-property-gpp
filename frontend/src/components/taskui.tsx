@@ -1,5 +1,7 @@
 import { ActionIcon, Badge, Button, Group, Menu, Text, Tooltip } from "@mantine/core";
 import { modals } from "@mantine/modals";
+import { notifications } from "@mantine/notifications";
+import dayjs from "dayjs";
 import { api } from "../api";
 import { dueText, fmtDate, TASK_STATE } from "../lib";
 import type { Impact, Task } from "../types";
@@ -12,13 +14,30 @@ export async function taskAction(t: Task, action: "start" | "stop" | "complete" 
     const r = await api.post<{ impact?: Impact }>(`/tasks/${t.id}/${action}/`, {});
     notifyImpact(r.impact);
     onDone();
+    if (action === "complete") {
+      // случайное нажатие: «Отменить» прямо в уведомлении
+      const id = `done-${t.id}`;
+      notifications.show({
+        id, color: "teal", autoClose: 10000, title: "Задача выполнена",
+        message: (
+          <Group justify="space-between" wrap="nowrap">
+            <Text size="sm" lineClamp={1}>{t.name}</Text>
+            <Button size="compact-xs" variant="light" onClick={() => { notifications.hide(id); taskAction(t, "reopen", onDone); }}>Отменить</Button>
+          </Group>
+        ),
+      });
+    }
   } catch (e) {
     notifyError(e);
   }
 }
 
+/** Можно ли вернуть выполненную задачу: отметивший — в тот же день; владелец/директор — всегда. */
+export const canUndo = (t: Task, userId: number | undefined, manage = false) =>
+  t.done && (manage || (t.completed_by === userId && !!t.completed_at && dayjs(t.completed_at).isSame(dayjs(), "day")));
+
 /** Статус задачи; если можно менять — по клику меню переходов. */
-export function TaskStateBadge({ t, canEdit, canReopen, onDone }: { t: Task; canEdit: boolean; canReopen?: boolean; onDone: () => void }) {
+export function TaskStateBadge({ t, canEdit, canReopen, userId, onDone }: { t: Task; canEdit: boolean; canReopen?: boolean; userId?: number; onDone: () => void }) {
   const s = TASK_STATE[t.state];
   const badge = (
     <Badge color={s.color} variant={t.state === "in_progress" ? "filled" : "light"} className={canEdit ? "clickable" : undefined}
@@ -26,7 +45,7 @@ export function TaskStateBadge({ t, canEdit, canReopen, onDone }: { t: Task; can
       {s.label}
     </Badge>
   );
-  if (!canEdit) return badge;
+  if (!canEdit && !(t.done && (canReopen || canUndo(t, userId)))) return badge;
   return (
     <Menu position="bottom-start" withinPortal>
       <Menu.Target>{badge}</Menu.Target>
@@ -34,9 +53,9 @@ export function TaskStateBadge({ t, canEdit, canReopen, onDone }: { t: Task; can
         {t.state !== "done" && t.state !== "in_progress" && <Menu.Item onClick={() => taskAction(t, "start", onDone)}>▶ Взять в работу</Menu.Item>}
         {t.state === "in_progress" && <Menu.Item onClick={() => taskAction(t, "stop", onDone)}>⏸ Вернуть в план</Menu.Item>}
         {t.state !== "done" && <Menu.Item color="teal" onClick={() => taskAction(t, "complete", onDone)}>✓ Выполнена (сегодня)</Menu.Item>}
-        {t.state === "done" && (canReopen
+        {t.state === "done" && (canReopen || canUndo(t, userId)
           ? <Menu.Item onClick={() => modals.openConfirmModal({ title: "Снять отметку о выполнении?", onConfirm: () => taskAction(t, "reopen", onDone) })}>↩ Снять отметку</Menu.Item>
-          : <Menu.Item disabled>Снять отметку может владелец проекта</Menu.Item>)}
+          : <Menu.Item disabled>Вернуть может владелец проекта (вы — только в день отметки)</Menu.Item>)}
       </Menu.Dropdown>
     </Menu>
   );
@@ -68,9 +87,19 @@ export function TaskDue({ t }: { t: Task }) {
 }
 
 /** Главная кнопка строки: «Начать» → «Выполнено» → дата выполнения. */
-export function TaskMainAction({ t, canEdit, size = "xs", onDone }: { t: Task; canEdit: boolean; size?: "xs" | "sm" | "md"; onDone: () => void }) {
+export function TaskMainAction({ t, canEdit, size = "xs", undo, onDone }: { t: Task; canEdit: boolean; size?: "xs" | "sm" | "md"; undo?: boolean; onDone: () => void }) {
   if (t.done) {
-    return <Badge size="lg" color="teal" variant="light">✓ {fmtDate(t.actual_finish)}</Badge>;
+    return (
+      <Group gap={4} wrap="nowrap">
+        <Badge size="lg" color="teal" variant="light">✓ {fmtDate(t.actual_finish)}</Badge>
+        {undo && (
+          <Tooltip label="Вернуть: отмечено по ошибке">
+            <ActionIcon size={size === "md" ? "lg" : "md"} variant="subtle" color="gray" aria-label="Вернуть"
+              onClick={(e) => { e.stopPropagation(); taskAction(t, "reopen", onDone); }}>↩</ActionIcon>
+          </Tooltip>
+        )}
+      </Group>
+    );
   }
   if (!canEdit) return null;
   if (t.state === "in_progress") {

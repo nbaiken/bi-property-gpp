@@ -193,7 +193,7 @@ class TaskSerializer(serializers.ModelSerializer):
             "assignee", "assignee_name", "assignee_note",
             "base_start", "base_finish", "forecast_start", "forecast_finish", "actual_start", "actual_finish",
             "in_progress", "is_custom", "is_deleted", "done", "state", "overdue_days", "delay_days", "preds",
-            "comments_count", "files_count", "escalation_level",
+            "comments_count", "files_count", "escalation_level", "completed_by", "completed_at",
         ]
         read_only_fields = [f for f in fields if f != "name"]  # статус — через start/stop/complete
 

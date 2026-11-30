@@ -58,6 +58,16 @@ def can_work_task(user, task) -> bool:
     return task.assignee_id == user.id or can_work(user, task.project)
 
 
+def can_reopen(user, task) -> bool:
+    """Снять отметку: владелец/директор — всегда, отметивший — в тот же день (случайное нажатие)."""
+    from django.utils import timezone
+
+    if can_manage(user, task.project):
+        return True
+    return (task.completed_by_id == user.id and task.completed_at is not None
+            and timezone.localtime(task.completed_at).date() == timezone.localdate())
+
+
 def can_create(user) -> bool:
     return user.is_superuser or role(user) in CREATORS
 
