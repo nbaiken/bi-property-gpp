@@ -16,6 +16,7 @@ from .models import (
     Task,
     TaskLink,
     Template,
+    fio,
 )
 from .scheduling import CycleError, Item, Link, WorkCalendar, cascade, load_calendar, schedule
 
@@ -310,7 +311,7 @@ def set_assignee(task, user, assignee):
         raise PermissionDenied("Назначать исполнителей могут менеджеры и владелец проекта.")
     task.assignee = assignee
     task.save(update_fields=["assignee"])
-    log(task.project, user, "Исполнитель", str(assignee or "—"), task=task)
+    log(task.project, user, "Исполнитель", fio(assignee) or "—", task=task)
     if assignee:
         notify(assignee, f"Вам назначена задача «{task.name}» в проекте «{task.project.name}»", task.project, task, actor=user)
 

@@ -51,7 +51,7 @@ export default function App() {
   };
   const at = (p: string) => (p === "/" ? location.pathname === "/" : location.pathname.startsWith(p));
   const role = user?.role ?? "";
-  const name = `${user?.first_name ?? ""} ${user?.last_name ?? ""}`.trim() || user?.email;
+  const name = user?.fio || user?.email;
 
   const link = (path: string, label: string) => (
     <NavLink key={path} label={label} active={at(path)} onClick={() => go(path)} />

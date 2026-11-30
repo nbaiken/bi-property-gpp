@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from .models import Project, Task
+from .models import Project, Task, fio
 
 
 def project_status(p, tasks):
@@ -44,7 +44,7 @@ def project_row(p, tasks):
         "status": p.status,
         "health": code,
         "health_label": label,
-        "owner": p.owner.get_full_name() or p.owner.email,
+        "owner": fio(p.owner),
         "owner_id": p.owner_id,
         "manager_ids": [m.id for m in p.managers.all()],
         "start_date": p.start_date,
@@ -93,7 +93,7 @@ def roadmap(p, tasks):
 
 def load_projects(qs):
     """Проекты + их живые задачи одним проходом."""
-    qs = qs.select_related("project_type", "city__directorate", "owner").prefetch_related("managers")
+    qs = qs.select_related("project_type", "city__directorate", "owner__profile").prefetch_related("managers")
     projects = list(qs)
     by_p = defaultdict(list)
     for t in (Task.objects.filter(project__in=projects, is_deleted=False)
@@ -123,7 +123,7 @@ def workload(tasks, user_map):
             continue
         prof = getattr(u, "profile", None)
         out.append({
-            "user_id": uid, "name": u.get_full_name() or u.email,
+            "user_id": uid, "name": fio(u),
             "function": prof.function.name if prof and prof.function else "",
             "open": r["open"], "overdue": r["overdue"], "soon": r["soon"],
             "projects": len(r["projects"]),

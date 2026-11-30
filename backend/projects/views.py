@@ -126,7 +126,7 @@ class PeopleViewSet(viewsets.ReadOnlyModelViewSet):
 
     serializer_class = PersonSerializer
     queryset = (User.objects.filter(is_active=True)
-                .select_related("profile__function").order_by("last_name", "first_name"))
+                .select_related("profile__function").order_by("last_name", "first_name", "profile__middle_name"))
 
 
 # --- Шаблоны -----------------------------------------------------------------------
@@ -217,7 +217,7 @@ class TemplateLinkViewSet(_Catalog):
 
 
 def _project_detail(project, user):
-    tasks = list(project.tasks.select_related("phase", "milestone", "assignee", "function")
+    tasks = list(project.tasks.select_related("phase", "milestone", "assignee__profile", "function")
                  .prefetch_related("pred_links")
                  .annotate(n_comments=Count("comments", distinct=True), n_files=Count("attachments", distinct=True)))
     live = [t for t in tasks if not t.is_deleted]
@@ -247,7 +247,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
     serializer_class = ProjectWriteSerializer
 
     def get_queryset(self):
-        qs = Project.objects.select_related("project_type", "city__directorate", "owner")
+        qs = Project.objects.select_related("project_type", "city__directorate", "owner__profile")
         if self.action == "list" and self.request.query_params.get("archived") != "1":
             qs = qs.exclude(status=Project.Status.ARCHIVED)
         return qs
@@ -359,7 +359,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
             where = f"«{p.name}»" + (f", задача «{task.name}»" if task else "")
             for u in {p.owner, *(p.managers.all()), *([task.assignee] if task and task.assignee else [])}:
                 services.notify(u, f"Комментарий в {where}: {text[:80]}", p, task, actor=request.user)
-        qs = p.comments.select_related("author", "task")
+        qs = p.comments.select_related("author__profile", "task")
         if tid := request.query_params.get("task"):
             qs = qs.filter(task_id=tid)
         return Response(CommentSerializer(qs, many=True).data)
@@ -368,7 +368,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
     def history(self, request, pk=None):
         p = self.get_object()
         return Response({
-            "changes": ChangeLogSerializer(p.changes.select_related("user", "task")[:300], many=True).data,
+            "changes": ChangeLogSerializer(p.changes.select_related("user__profile", "task")[:300], many=True).data,
             "baselines": BaselineSerializer(p.baselines.select_related("created_by"), many=True).data,
         })
 
@@ -386,7 +386,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
                 raise ValidationError({"file": "Файл не передан."})
             Attachment.objects.create(project=p, task=task, file=f, name=f.name, size=f.size, uploaded_by=request.user)
             services.log(p, request.user, "Загружен файл", f.name, task=task)
-        qs = p.attachments.select_related("uploaded_by", "task")
+        qs = p.attachments.select_related("uploaded_by__profile", "task")
         if task:
             qs = qs.filter(task=task)
         return Response(AttachmentSerializer(qs, many=True).data)
@@ -429,7 +429,7 @@ class AttachmentViewSet(mixins.DestroyModelMixin, viewsets.GenericViewSet):
 
 
 class TaskViewSet(mixins.RetrieveModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet):
-    queryset = Task.objects.select_related("project", "phase", "milestone", "assignee", "function")
+    queryset = Task.objects.select_related("project", "phase", "milestone", "assignee__profile", "function")
     serializer_class = TaskSerializer
 
     def _ok(self, task):
@@ -547,7 +547,7 @@ class TaskLinkViewSet(mixins.CreateModelMixin, mixins.UpdateModelMixin, mixins.D
 def my_tasks(request):
     qs = (Task.objects.filter(assignee=request.user, is_deleted=False)
           .exclude(project__status__in=["archived", "draft"])
-          .select_related("project", "phase", "milestone", "assignee", "function")
+          .select_related("project", "phase", "milestone", "assignee__profile", "function")
           .prefetch_related("pred_links")
           .annotate(n_comments=Count("comments", distinct=True), n_files=Count("attachments", distinct=True)))
     if request.query_params.get("done") != "1":
@@ -600,7 +600,7 @@ def dashboard(request):
 def project_phase_tasks(request, pk):
     """Детализация для дашборда: задачи проекта (лёгкий ответ)."""
     p = get_object_or_404(Project, pk=pk)
-    ts = p.tasks.filter(is_deleted=False).select_related("phase", "milestone", "assignee", "function")
+    ts = p.tasks.filter(is_deleted=False).select_related("phase", "milestone", "assignee__profile", "function")
     return Response(TaskSerializer(ts, many=True).data)
 
 
@@ -608,7 +608,7 @@ def project_phase_tasks(request, pk):
 def person_tasks(request, pk):
     ts = (Task.objects.filter(assignee_id=pk, is_deleted=False, actual_finish__isnull=True)
           .exclude(project__status="archived")
-          .select_related("project", "phase", "milestone", "assignee", "function").order_by("forecast_finish"))
+          .select_related("project", "phase", "milestone", "assignee__profile", "function").order_by("forecast_finish"))
     return Response(TaskSerializer(ts, many=True).data)
 
 

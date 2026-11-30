@@ -64,6 +64,7 @@ class City(models.Model):
 
 class Profile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
+    middle_name = models.CharField("Отчество", max_length=150, blank=True)
     role = models.CharField(max_length=32, choices=Role.choices, default=Role.EXECUTOR)
     function = models.ForeignKey(
         Function, null=True, blank=True, on_delete=models.SET_NULL
@@ -72,6 +73,15 @@ class Profile(models.Model):
         Directorate, null=True, blank=True, on_delete=models.SET_NULL,
         help_text="Для директора управления — регион по умолчанию.",
     )
+
+
+def fio(user) -> str | None:
+    """ФИО: «Фамилия Имя Отчество», иначе email."""
+    if user is None:
+        return None
+    p = getattr(user, "profile", None)
+    parts = [user.last_name, user.first_name, p.middle_name if p else ""]
+    return " ".join(x for x in parts if x) or user.email
 
 
 # --- Справочники ------------------------------------------------------------

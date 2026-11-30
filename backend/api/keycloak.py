@@ -35,8 +35,12 @@ def _sync_user(claims):
     roles = set(claims.get("realm_access", {}).get("roles", []))
     user.first_name = claims.get("given_name", user.first_name)
     user.last_name = claims.get("family_name", user.last_name)
+    middle = claims.get("middle_name")
     user.is_staff = "admin" in roles
     user.save()
+    if middle is not None and user.profile.middle_name != middle:
+        user.profile.middle_name = middle
+        user.profile.save(update_fields=["middle_name"])
     role = next((r for r in Role.values if r in roles), None)
     if role and user.profile.role != role:
         user.profile.role = role

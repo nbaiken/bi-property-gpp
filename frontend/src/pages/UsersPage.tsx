@@ -57,6 +57,7 @@ function UserForm({
       email: user?.email ?? "",
       first_name: user?.first_name ?? "",
       last_name: user?.last_name ?? "",
+      middle_name: user?.middle_name ?? "",
       is_staff: user?.is_staff ?? false,
       is_active: user?.is_active ?? true,
       password: "",
@@ -94,8 +95,9 @@ function UserForm({
       <Stack>
         <TextInput label="Email" {...form.getInputProps("email")} />
         <Group grow>
-          <TextInput label="Имя" {...form.getInputProps("first_name")} />
           <TextInput label="Фамилия" {...form.getInputProps("last_name")} />
+          <TextInput label="Имя" {...form.getInputProps("first_name")} />
+          <TextInput label="Отчество" {...form.getInputProps("middle_name")} />
         </Group>
         <PasswordInput
           label={editing ? "Новый пароль (необязательно)" : "Пароль"}
@@ -207,8 +209,8 @@ export default function UsersPage() {
       <Table striped highlightOnHover withTableBorder>
         <Table.Thead>
           <Table.Tr>
+            <Table.Th>ФИО</Table.Th>
             <Table.Th>Email</Table.Th>
-            <Table.Th>Имя</Table.Th>
             <Table.Th>Роль</Table.Th>
             <Table.Th>Функция</Table.Th>
             <Table.Th>Статус</Table.Th>
@@ -218,8 +220,8 @@ export default function UsersPage() {
         <Table.Tbody>
           {users.map((u) => (
             <Table.Tr key={u.id}>
+              <Table.Td fw={600}>{u.fio ?? "—"}</Table.Td>
               <Table.Td>{u.email}</Table.Td>
-              <Table.Td>{`${u.first_name} ${u.last_name}`.trim() || "—"}</Table.Td>
               <Table.Td>
                 <Badge variant="light" color="indigo">
                   {ROLE[u.role ?? "executor"]}

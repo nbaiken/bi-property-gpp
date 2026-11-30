@@ -22,13 +22,14 @@ from .models import (
     TemplateLink,
     TemplatePhase,
     TemplateTask,
+    fio,
 )
 
 User = get_user_model()
 
 
 def user_name(u):
-    return (u.get_full_name() or u.email) if u else None
+    return fio(u)
 
 
 class PersonSerializer(serializers.ModelSerializer):

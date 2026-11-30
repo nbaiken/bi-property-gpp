@@ -28,6 +28,8 @@ export interface User {
   role?: Role | null;
   function?: string | number | null;
   directorate?: number | null;
+  middle_name?: string;
+  fio?: string;
 }
 
 export type Role =
@@ -159,6 +161,7 @@ export interface UserInput {
   role?: Role;
   function?: number | null;
   directorate?: number | null;
+  middle_name?: string;
 }
 
 export async function listUsers(): Promise<User[]> {
