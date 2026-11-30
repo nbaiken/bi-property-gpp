@@ -77,8 +77,8 @@ class Command(BaseCommand):
         self.ms = {m.code: m for m in Milestone.objects.all()}
         self.people = {}
         heads = {
-            "Север": User.objects.filter(profile__role=Role.DEV_HEAD, last_name__icontains="Север").first(),
-            "Юг": User.objects.filter(profile__role=Role.DEV_HEAD, last_name__icontains="Юг").first(),
+            "Север": User.objects.filter(profile__role=Role.DEV_HEAD, first_name__icontains="Север").first(),
+            "Юг": User.objects.filter(profile__role=Role.DEV_HEAD, first_name__icontains="Юг").first(),
         }
         fallback = User.objects.filter(is_superuser=True).first()
         if not fallback and not any(heads.values()):

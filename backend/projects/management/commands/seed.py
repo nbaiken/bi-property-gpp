@@ -31,7 +31,7 @@ PASSPORT = [
     ("Экономика", "PP", "text"), ("Сроки", "Срок перед клиентом", "text"),
     ("ДК", "ИРД", "text"), ("ДК", "ПСД", "text"), ("ДК", "СМР", "text"),
 ]
-# email, имя, фамилия, роль, функция, управление
+# email, фамилия, имя, роль, функция, управление (ФИО: «Демо Юрист»)
 DEMO = [
     ("ceo@bi-property.local", "Демо", "CEO", Role.CEO, None, None),
     ("director@bi-property.local", "Демо", "Директор по развитию", Role.DEV_DIRECTOR, "Директор по развитию", None),
@@ -80,7 +80,7 @@ class Command(BaseCommand):
         if not pwd:
             self.stdout.write(self.style.WARNING("DEMO_PASSWORD не задан — демо-пользователи не созданы."))
             return
-        for email, first, last, role, fn, dirn in DEMO:
+        for email, last, first, role, fn, dirn in DEMO:
             u = User.objects.filter(email__iexact=email).first()
             if u:
                 continue
