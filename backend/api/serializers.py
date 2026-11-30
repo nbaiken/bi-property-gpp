@@ -2,6 +2,8 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
+from projects.models import Directorate, Function, Role
+
 User = get_user_model()
 
 
@@ -19,8 +21,15 @@ class MeSerializer(serializers.ModelSerializer):
             "is_staff",
             "is_superuser",
             "is_active",
+            "role",
+            "function",
+            "directorate",
         ]
         read_only_fields = fields
+
+    role = serializers.CharField(source="profile.role", default=None)
+    function = serializers.CharField(source="profile.function.name", default=None)
+    directorate = serializers.IntegerField(source="profile.directorate_id", default=None)
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -43,8 +52,31 @@ class UserSerializer(serializers.ModelSerializer):
             "is_staff",
             "date_joined",
             "password",
+            "role",
+            "function",
+            "directorate",
         ]
         read_only_fields = ["id", "date_joined"]
+
+    # Профиль (роль, функция, управление) правится вместе с пользователем.
+    role = serializers.CharField(source="profile.role", required=False)
+    function = serializers.PrimaryKeyRelatedField(
+        source="profile.function", queryset=Function.objects.all(), required=False, allow_null=True
+    )
+    directorate = serializers.PrimaryKeyRelatedField(
+        source="profile.directorate", queryset=Directorate.objects.all(), required=False, allow_null=True
+    )
+
+    def validate_role(self, value):
+        if value not in Role.values:
+            raise serializers.ValidationError("Неизвестная роль.")
+        return value
+
+    def _save_profile(self, user, data):
+        if data:
+            for k, v in data.items():
+                setattr(user.profile, k, v)
+            user.profile.save()
 
     def validate_email(self, value):
         value = value.strip()
@@ -58,6 +90,7 @@ class UserSerializer(serializers.ModelSerializer):
         return value
 
     def create(self, validated_data):
+        profile = validated_data.pop("profile", None)
         password = validated_data.pop("password", None)
         if not password:
             raise serializers.ValidationError({"password": "Пароль обязателен."})
@@ -65,9 +98,11 @@ class UserSerializer(serializers.ModelSerializer):
         user = User(username=email, **validated_data)
         user.set_password(password)
         user.save()
+        self._save_profile(user, profile)
         return user
 
     def update(self, instance, validated_data):
+        profile = validated_data.pop("profile", None)
         password = validated_data.pop("password", None)
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
@@ -77,4 +112,5 @@ class UserSerializer(serializers.ModelSerializer):
         if password:
             instance.set_password(password)
         instance.save()
+        self._save_profile(instance, profile)
         return instance

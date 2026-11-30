@@ -22,6 +22,20 @@ def health(request: Request) -> Response:
     return Response({"status": "ok"})
 
 
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def auth_config(request: Request) -> Response:
+    """Режим входа для фронта: local (email + пароль) или keycloak."""
+    return Response({
+        "mode": settings.AUTH_MODE,
+        "keycloak": {
+            "url": settings.KEYCLOAK_PUBLIC_URL,
+            "realm": settings.KEYCLOAK_REALM,
+            "clientId": settings.KEYCLOAK_CLIENT_ID,
+        } if settings.AUTH_MODE == "keycloak" else None,
+    })
+
+
 def _set_refresh_cookie(response: Response, refresh: str) -> None:
     response.set_cookie(
         key=settings.REFRESH_COOKIE_NAME,
@@ -124,7 +138,7 @@ class MeView(APIView):
 class UserViewSet(viewsets.ModelViewSet):
     """Admin-only CRUD over users."""
 
-    queryset = User.objects.all().order_by("-date_joined")
+    queryset = User.objects.select_related("profile").order_by("last_name", "first_name")
     serializer_class = UserSerializer
     permission_classes = [IsAdminUser]
 

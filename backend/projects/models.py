@@ -1,0 +1,377 @@
+"""Справочники, шаблоны и проекты.
+
+Шаблон копируется в проект при создании: правка шаблона не меняет идущие
+проекты. Даты задач: base_* — утверждённый план, forecast_* — прогноз,
+actual_finish — факт.
+"""
+from django.conf import settings
+from django.db import models
+from django.db.models.signals import post_save
+from django.dispatch import receiver
+
+User = settings.AUTH_USER_MODEL
+
+
+# --- Пользователи ---------------------------------------------------------
+
+
+class Role(models.TextChoices):
+    CEO = "ceo", "CEO"
+    DEV_DIRECTOR = "dev_director", "Директор по развитию"
+    REGION_DIRECTOR = "region_director", "Директор управления"
+    DEV_HEAD = "dev_head", "Руководитель отдела развития"
+    DEV_MANAGER = "dev_manager", "Менеджер по развитию"
+    EXECUTOR = "executor", "Исполнитель"
+
+
+class Function(models.Model):
+    """Функция-ответственный в задаче: Юрист, ГИП, Специалист ОКА…"""
+
+    name = models.CharField("Название", max_length=120, unique=True)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "name"]
+
+    def __str__(self):
+        return self.name
+
+
+class Directorate(models.Model):
+    """Управление (Север, Юг…)."""
+
+    name = models.CharField("Название", max_length=120, unique=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class City(models.Model):
+    name = models.CharField("Город", max_length=120, unique=True)
+    directorate = models.ForeignKey(
+        Directorate, on_delete=models.PROTECT, related_name="cities"
+    )
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class Profile(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
+    role = models.CharField(max_length=32, choices=Role.choices, default=Role.EXECUTOR)
+    function = models.ForeignKey(
+        Function, null=True, blank=True, on_delete=models.SET_NULL
+    )
+    directorate = models.ForeignKey(
+        Directorate, null=True, blank=True, on_delete=models.SET_NULL,
+        help_text="Для директора управления — регион по умолчанию.",
+    )
+
+
+# --- Справочники ------------------------------------------------------------
+
+
+class Milestone(models.Model):
+    """Ключевая веха (КТ1…КТ9)."""
+
+    code = models.CharField(max_length=16, unique=True)
+    name = models.CharField(max_length=160)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order"]
+
+    def __str__(self):
+        return f"{self.code} {self.name}"
+
+
+class ProjectType(models.Model):
+    name = models.CharField("Название", max_length=120, unique=True)
+    description = models.CharField(max_length=255, blank=True)
+    key_milestone = models.ForeignKey(
+        Milestone, null=True, blank=True, on_delete=models.SET_NULL,
+        help_text="Веха, с которой сравнивается срок ГПП.",
+    )
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class PassportField(models.Model):
+    class Kind(models.TextChoices):
+        TEXT = "text", "Текст"
+        NUMBER = "number", "Число"
+        MONEY = "money", "Деньги, млрд ₸"
+        AREA = "area", "Площадь, м²"
+        DATE = "date", "Дата"
+
+    project_type = models.ForeignKey(
+        ProjectType, on_delete=models.CASCADE, related_name="passport_fields"
+    )
+    block = models.CharField("Блок", max_length=80, default="Паспорт")
+    label = models.CharField("Поле", max_length=120)
+    kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.TEXT)
+    required = models.BooleanField(default=False)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+
+class CalendarDay(models.Model):
+    """Исключение из правила «пн–пт рабочие»: праздник или рабочая суббота."""
+
+    date = models.DateField(unique=True)
+    is_working = models.BooleanField(default=False)
+    note = models.CharField(max_length=160, blank=True)
+
+    class Meta:
+        ordering = ["date"]
+
+
+# --- Шаблоны ------------------------------------------------------------------
+
+
+class LinkType(models.TextChoices):
+    FS = "FS", "После окончания"
+    SS = "SS", "Параллельно (от начала)"
+
+
+class Template(models.Model):
+    project_type = models.ForeignKey(
+        ProjectType, on_delete=models.CASCADE, related_name="templates"
+    )
+    name = models.CharField(max_length=160)
+    is_draft = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["project_type__name", "name"]
+
+    def __str__(self):
+        return self.name
+
+
+class TemplatePhase(models.Model):
+    template = models.ForeignKey(Template, on_delete=models.CASCADE, related_name="phases")
+    name = models.CharField(max_length=160)
+    group = models.CharField("Группа на дорожной карте", max_length=80, blank=True)
+    color = models.CharField(max_length=16, default="#4989E8")
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+
+class TemplateTask(models.Model):
+    phase = models.ForeignKey(TemplatePhase, on_delete=models.CASCADE, related_name="tasks")
+    code = models.CharField(max_length=32, blank=True)
+    name = models.CharField(max_length=400)
+    duration = models.PositiveIntegerField("Длительность, раб. дн.", default=5)
+    function = models.ForeignKey(Function, null=True, blank=True, on_delete=models.SET_NULL)
+    milestone = models.ForeignKey(Milestone, null=True, blank=True, on_delete=models.SET_NULL)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["phase__order", "order", "id"]
+
+
+class TemplateLink(models.Model):
+    pred = models.ForeignKey(TemplateTask, on_delete=models.CASCADE, related_name="succ_links")
+    succ = models.ForeignKey(TemplateTask, on_delete=models.CASCADE, related_name="pred_links")
+    type = models.CharField(max_length=2, choices=LinkType.choices, default=LinkType.FS)
+    lag = models.IntegerField("Сдвиг, раб. дн. (минус — нахлёст)", default=0)
+
+    class Meta:
+        unique_together = [("pred", "succ")]
+
+
+# --- Проекты ------------------------------------------------------------------
+
+
+class Project(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Черновик"
+        ACTIVE = "active", "В работе"
+        PAUSED = "paused", "Приостановлен"
+        DONE = "done", "Завершён"
+        ARCHIVED = "archived", "Архив"
+
+    class Stage(models.TextChoices):
+        PROSPECT = "prospect", "Перспективный"
+        CONSTRUCTION = "construction", "Строительство"
+
+    name = models.CharField(max_length=200)
+    project_type = models.ForeignKey(ProjectType, on_delete=models.PROTECT)
+    template = models.ForeignKey(Template, null=True, blank=True, on_delete=models.SET_NULL)
+    city = models.ForeignKey(City, on_delete=models.PROTECT)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.DRAFT)
+    stage = models.CharField(max_length=16, choices=Stage.choices, default=Stage.PROSPECT)
+    stage_manual = models.BooleanField(default=False, help_text="Стадия задана вручную.")
+    owner = models.ForeignKey(User, on_delete=models.PROTECT, related_name="owned_projects")
+    managers = models.ManyToManyField(User, blank=True, related_name="managed_projects")
+    start_date = models.DateField()
+    gpp_deadline = models.DateField("Срок ГПП", null=True, blank=True)
+    area_m2 = models.DecimalField(max_digits=12, decimal_places=1, null=True, blank=True)
+    volume_bn = models.DecimalField(
+        "Потенциал, млрд ₸", max_digits=10, decimal_places=2, null=True, blank=True
+    )
+    passport = models.JSONField(default=dict, blank=True)
+    action_plan = models.TextField(blank=True)
+    photo = models.FileField(upload_to="photos/", null=True, blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    imported = models.BooleanField(default=False)
+    created_by = models.ForeignKey(
+        User, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class ProjectPhase(models.Model):
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="phases")
+    name = models.CharField(max_length=160)
+    group = models.CharField(max_length=80, blank=True)
+    color = models.CharField(max_length=16, default="#4989E8")
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+
+class Task(models.Model):
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="tasks")
+    phase = models.ForeignKey(ProjectPhase, on_delete=models.CASCADE, related_name="tasks")
+    code = models.CharField(max_length=32, blank=True)
+    name = models.CharField(max_length=400)
+    order = models.PositiveIntegerField(default=0)
+    duration = models.PositiveIntegerField(default=5)
+    function = models.ForeignKey(Function, null=True, blank=True, on_delete=models.SET_NULL)
+    milestone = models.ForeignKey(Milestone, null=True, blank=True, on_delete=models.SET_NULL)
+    assignee = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="tasks"
+    )
+    assignee_note = models.CharField(max_length=160, blank=True)
+    base_start = models.DateField(null=True, blank=True)
+    base_finish = models.DateField(null=True, blank=True)
+    forecast_start = models.DateField(null=True, blank=True)
+    forecast_finish = models.DateField(null=True, blank=True)
+    actual_finish = models.DateField(null=True, blank=True)
+    in_progress = models.BooleanField(default=False)
+    is_custom = models.BooleanField(default=False, help_text="Добавлена вне шаблона.")
+    is_deleted = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["phase__order", "order", "id"]
+
+    def __str__(self):
+        return f"{self.code} {self.name}".strip()
+
+    @property
+    def done(self):
+        return self.actual_finish is not None
+
+    @property
+    def delay_days(self):
+        """Отставание прогноза (или факта) от плана, календарных дней."""
+        end = self.actual_finish or self.forecast_finish
+        if not end or not self.base_finish:
+            return 0
+        return (end - self.base_finish).days
+
+
+class TaskLink(models.Model):
+    pred = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="succ_links")
+    succ = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="pred_links")
+    type = models.CharField(max_length=2, choices=LinkType.choices, default=LinkType.FS)
+    lag = models.IntegerField(default=0)
+
+    class Meta:
+        unique_together = [("pred", "succ")]
+
+
+class BaselineVersion(models.Model):
+    """Снимок плана при утверждении и каждом пересмотре."""
+
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="baselines")
+    number = models.PositiveIntegerField()
+    reason = models.TextField(blank=True)
+    snapshot = models.JSONField(default=dict)
+    created_by = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-number"]
+
+
+class Comment(models.Model):
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="comments")
+    task = models.ForeignKey(
+        Task, null=True, blank=True, on_delete=models.CASCADE, related_name="comments"
+    )
+    author = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
+    text = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class Attachment(models.Model):
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="attachments")
+    file = models.FileField(upload_to="attachments/%Y/%m/")
+    name = models.CharField(max_length=255)
+    size = models.PositiveBigIntegerField(default=0)
+    uploaded_by = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class ChangeLog(models.Model):
+    project = models.ForeignKey(
+        Project, null=True, blank=True, on_delete=models.CASCADE, related_name="changes"
+    )
+    task = models.ForeignKey(Task, null=True, blank=True, on_delete=models.SET_NULL)
+    user = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
+    action = models.CharField(max_length=60)
+    details = models.TextField(blank=True)
+    reason = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class Notification(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notifications")
+    project = models.ForeignKey(Project, null=True, blank=True, on_delete=models.CASCADE)
+    task = models.ForeignKey(Task, null=True, blank=True, on_delete=models.SET_NULL)
+    text = models.TextField()
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+@receiver(post_save, sender=settings.AUTH_USER_MODEL)
+def ensure_profile(sender, instance, created, **kwargs):
+    if created:
+        Profile.objects.get_or_create(user=instance)

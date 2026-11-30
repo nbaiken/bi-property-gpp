@@ -1,0 +1,361 @@
+"""Операции над проектом: создание из шаблона, закрытие задач, сдвиги, план."""
+from datetime import date
+
+from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
+from rest_framework.exceptions import PermissionDenied, ValidationError
+
+from . import permissions as perm
+from .models import (
+    BaselineVersion,
+    ChangeLog,
+    Notification,
+    Project,
+    ProjectPhase,
+    Task,
+    TaskLink,
+    Template,
+)
+from .scheduling import CycleError, Item, Link, WorkCalendar, cascade, load_calendar, schedule
+
+
+def log(project, user, action, details="", task=None, reason=""):
+    ChangeLog.objects.create(
+        project=project, task=task, user=user, action=action, details=details, reason=reason
+    )
+
+
+def notify(user, text, project=None, task=None, actor=None):
+    if user and user != actor:
+        Notification.objects.create(user=user, text=text, project=project, task=task)
+
+
+def _d(v):
+    return v.strftime("%d.%m.%Y") if v else "—"
+
+
+def _items(tasks, use_base=False):
+    return [
+        Item(
+            t.id, t.duration, i,
+            t.base_start if use_base else t.forecast_start,
+            t.base_finish if use_base else t.forecast_finish,
+            None if use_base else t.actual_finish,
+        )
+        for i, t in enumerate(tasks)
+    ]
+
+
+def _links(project):
+    return [
+        Link(l.pred_id, l.succ_id, l.type, l.lag)
+        for l in TaskLink.objects.filter(pred__project=project, pred__is_deleted=False, succ__is_deleted=False)
+    ]
+
+
+def live_tasks(project):
+    return list(project.tasks.filter(is_deleted=False).select_related("phase", "milestone"))
+
+
+# --- Создание -----------------------------------------------------------------
+
+
+def template_preview(template: Template, start: date, cal: WorkCalendar | None = None):
+    """Расчёт шаблона от даты старта без сохранения (для мастера)."""
+    cal = cal or load_calendar()
+    tasks = [t for ph in template.phases.all() for t in ph.tasks.all()]
+    items = [Item(t.id, t.duration, i) for i, t in enumerate(tasks)]
+    links = [
+        Link(l.pred_id, l.succ_id, l.type, l.lag)
+        for t in tasks for l in t.pred_links.all()
+    ]
+    return tasks, schedule(items, links, start, cal)
+
+
+@transaction.atomic
+def create_from_template(*, template, user, start_date, overrides=None, **fields) -> Project:
+    """overrides: {template_task_id: (start, finish)} — правки плана в мастере."""
+    tasks, dates = template_preview(template, start_date)
+    overrides = overrides or {}
+    project = Project.objects.create(
+        template=template, project_type=template.project_type, start_date=start_date,
+        created_by=user, **fields,
+    )
+    phase_map, task_map = {}, {}
+    for ph in template.phases.all():
+        phase_map[ph.id] = ProjectPhase.objects.create(
+            project=project, name=ph.name, group=ph.group, color=ph.color, order=ph.order
+        )
+    cal = load_calendar()
+    for t in tasks:
+        s, f = overrides.get(t.id, dates[t.id])
+        task_map[t.id] = Task.objects.create(
+            project=project, phase=phase_map[t.phase_id], code=t.code, name=t.name,
+            order=t.order, duration=cal.count(s, f), function=t.function,
+            milestone=t.milestone, base_start=s, base_finish=f, forecast_start=s, forecast_finish=f,
+        )
+    TaskLink.objects.bulk_create([
+        TaskLink(pred=task_map[l.pred_id], succ=task_map[l.succ_id], type=l.type, lag=l.lag)
+        for t in tasks for l in t.pred_links.all()
+    ])
+    log(project, user, "Проект создан", f"Шаблон «{template.name}», старт {_d(start_date)}")
+    notify(project.owner, f"Вы назначены владельцем проекта «{project.name}»", project, actor=user)
+    return project
+
+
+@transaction.atomic
+def recalc_draft(project, user, start_date=None):
+    """В черновике: пересчитать весь план от (новой) даты старта."""
+    if project.status != Project.Status.DRAFT:
+        raise ValidationError("Пересчёт от даты старта доступен только в черновике.")
+    if start_date:
+        project.start_date = start_date
+        project.save(update_fields=["start_date"])
+    tasks = live_tasks(project)
+    res = schedule(_items(tasks), _links(project), project.start_date, load_calendar())
+    for t in tasks:
+        t.base_start, t.base_finish = res[t.id]
+        t.forecast_start, t.forecast_finish = res[t.id]
+    Task.objects.bulk_update(tasks, ["base_start", "base_finish", "forecast_start", "forecast_finish"])
+    log(project, user, "План пересчитан", f"от даты старта {_d(project.start_date)}")
+
+
+def _snapshot(project):
+    return {
+        str(t.id): [t.code, t.name, str(t.base_start), str(t.base_finish)]
+        for t in live_tasks(project)
+    }
+
+
+def _new_baseline(project, user, reason):
+    n = (project.baselines.first().number + 1) if project.baselines.exists() else 1
+    BaselineVersion.objects.create(
+        project=project, number=n, reason=reason, snapshot=_snapshot(project), created_by=user
+    )
+
+
+@transaction.atomic
+def approve(project, user):
+    if not perm.can_manage(user, project):
+        raise PermissionDenied("Утвердить график может владелец проекта или директор по развитию.")
+    if project.status != Project.Status.DRAFT:
+        raise ValidationError("График уже утверждён.")
+    project.status = Project.Status.ACTIVE
+    project.approved_at = timezone.now()
+    project.save(update_fields=["status", "approved_at"])
+    _new_baseline(project, user, "Утверждение графика")
+    log(project, user, "График утверждён")
+    for m in project.managers.all():
+        notify(m, f"График проекта «{project.name}» утверждён", project, actor=user)
+
+
+LIFECYCLE = {
+    # действие: (из каких статусов, в какой, нужна ли роль архива)
+    "pause": ({"active"}, "paused", False),
+    "resume": ({"paused"}, "active", False),
+    "complete": ({"active", "paused"}, "done", False),
+    "archive": ({"done", "paused", "active", "draft"}, "archived", True),
+    "unarchive": ({"archived"}, "active", True),
+}
+
+
+def set_status(project, user, action, reason=""):
+    if action not in LIFECYCLE:
+        raise ValidationError("Неизвестное действие.")
+    src, dst, needs_archive = LIFECYCLE[action]
+    allowed = perm.can_archive(user) if needs_archive else perm.can_manage(user, project)
+    if not allowed:
+        raise PermissionDenied("Недостаточно прав.")
+    if project.status not in src:
+        raise ValidationError("Действие недоступно в текущем статусе.")
+    old = project.get_status_display()
+    project.status = dst
+    project.save(update_fields=["status"])
+    log(project, user, "Статус проекта", f"{old} → {project.get_status_display()}", reason=reason)
+    notify(project.owner, f"Проект «{project.name}»: {project.get_status_display().lower()}", project, actor=user)
+
+
+def set_stage(project, user, stage):
+    if not perm.can_work(user, project):
+        raise PermissionDenied("Недостаточно прав.")
+    project.stage, project.stage_manual = stage, True
+    project.save(update_fields=["stage", "stage_manual"])
+    log(project, user, "Стадия изменена вручную", project.get_stage_display())
+
+
+# --- Задачи -------------------------------------------------------------------
+
+
+def _apply_cascade(project, user, task, dry_run):
+    """Каскад от изменённой задачи. Возвращает влияние на ключевые вехи."""
+    tasks = live_tasks(project)
+    by_id = {t.id: t for t in tasks}
+    changed = cascade(_items(tasks), _links(project), load_calendar(), roots={task.id})
+    impact = []
+    for tid, (s, f) in changed.items():
+        t = by_id[tid]
+        if t.milestone_id:
+            impact.append({
+                "task": t.id, "name": f"{t.milestone.code} {t.milestone.name}",
+                "from": t.forecast_finish, "to": f, "days": (f - t.forecast_finish).days,
+            })
+        if not dry_run:
+            t.forecast_start, t.forecast_finish = s, f
+    if not dry_run and changed:
+        Task.objects.bulk_update([by_id[i] for i in changed], ["forecast_start", "forecast_finish"])
+        log(project, user, "Каскадный сдвиг", f"Сдвинуто задач: {len(changed)}", task=task)
+        if impact:
+            txt = "; ".join(f"{i['name']} +{i['days']} дн" for i in impact)
+            notify(project.owner, f"«{project.name}»: сдвиг «{task.name}» переносит {txt}", project, task, actor=user)
+    return {"shifted": len(changed), "milestones": impact}
+
+
+@transaction.atomic
+def complete(task, user, on: date | None = None):
+    project = task.project
+    if not perm.can_work_task(user, task):
+        raise PermissionDenied("Закрывать можно только свои задачи.")
+    today = timezone.localdate()
+    on = on or today
+    if on > today:
+        raise ValidationError("Дата факта не может быть в будущем.")
+    if on < today and not perm.can_manage(user, project):
+        raise PermissionDenied("Факт задним числом ставит владелец проекта или директор.")
+    task.actual_finish, task.in_progress = on, False
+    task.save(update_fields=["actual_finish", "in_progress"])
+    log(project, user, "Задача выполнена", f"факт {_d(on)}", task=task)
+    if task.milestone_id:
+        notify(project.owner, f"«{project.name}»: веха {task.milestone.code} «{task.milestone.name}» закрыта", project, task, actor=user)
+        if task.milestone.code == "КТ8" and not project.stage_manual:
+            project.stage = Project.Stage.CONSTRUCTION
+            project.save(update_fields=["stage"])
+            log(project, user, "Стадия: Строительство", "автоматически по КТ8")
+    return _apply_cascade(project, user, task, dry_run=False)
+
+
+@transaction.atomic
+def reopen(task, user):
+    if not perm.can_manage(user, task.project):
+        raise PermissionDenied("Снять отметку может владелец проекта или директор.")
+    task.actual_finish = None
+    task.save(update_fields=["actual_finish"])
+    log(task.project, user, "Отметка о выполнении снята", task=task)
+
+
+def _new_dates(task, start, finish, shift):
+    cal = load_calendar()
+    if shift is not None:
+        start = cal.add(task.forecast_start, int(shift))
+        finish = cal.finish(start, task.duration)
+    start = start or task.forecast_start
+    finish = finish or task.forecast_finish
+    if start and finish and finish < start:
+        raise ValidationError("Окончание раньше начала.")
+    return start, finish, cal.count(start, finish)
+
+
+@transaction.atomic
+def set_forecast(task, user, *, start=None, finish=None, shift=None, reason="", dry_run=False):
+    project = task.project
+    if not perm.can_work_task(user, task):
+        raise PermissionDenied("Недостаточно прав.")
+    if task.done:
+        raise ValidationError("Задача уже выполнена.")
+    start, finish, duration = _new_dates(task, start, finish, shift)
+    later = finish > task.forecast_finish
+    if later and not reason.strip() and not dry_run:
+        raise ValidationError({"reason": "Укажите причину переноса срока."})
+    old = (task.forecast_start, task.forecast_finish)
+    sid = transaction.savepoint()
+    task.forecast_start, task.forecast_finish, task.duration = start, finish, duration
+    task.save(update_fields=["forecast_start", "forecast_finish", "duration"])
+    impact = _apply_cascade(project, user, task, dry_run=dry_run)
+    if dry_run:
+        transaction.savepoint_rollback(sid)
+        return impact
+    log(project, user, "Прогноз изменён", f"{_d(old[0])}–{_d(old[1])} → {_d(start)}–{_d(finish)}", task, reason)
+    return impact
+
+
+@transaction.atomic
+def set_baseline(task, user, *, start=None, finish=None, reason=""):
+    project = task.project
+    caps = perm.capabilities(user, project)
+    if not caps["edit_baseline"]:
+        raise PermissionDenied("План после утверждения меняет владелец проекта или директор.")
+    draft = project.status == Project.Status.DRAFT
+    if not draft and not reason.strip():
+        raise ValidationError({"reason": "Укажите причину изменения плана."})
+    cal = load_calendar()
+    old = (task.base_start, task.base_finish)
+    task.base_start = start or task.base_start
+    task.base_finish = finish or task.base_finish
+    if task.base_finish < task.base_start:
+        raise ValidationError("Окончание раньше начала.")
+    fields = ["base_start", "base_finish"]
+    if draft:  # в черновике план и прогноз совпадают
+        task.forecast_start, task.forecast_finish = task.base_start, task.base_finish
+        task.duration = cal.count(task.base_start, task.base_finish)
+        fields += ["forecast_start", "forecast_finish", "duration"]
+    task.save(update_fields=fields)
+    log(project, user, "План изменён", f"{_d(old[0])}–{_d(old[1])} → {_d(task.base_start)}–{_d(task.base_finish)}", task, reason)
+    if not draft:
+        _new_baseline(project, user, reason)
+        notify(project.owner, f"«{project.name}»: изменён план задачи «{task.name}»", project, task, actor=user)
+
+
+def set_assignee(task, user, assignee):
+    if not perm.can_work(user, task.project):
+        raise PermissionDenied("Назначать исполнителей могут менеджеры и владелец проекта.")
+    task.assignee = assignee
+    task.save(update_fields=["assignee"])
+    log(task.project, user, "Исполнитель", str(assignee or "—"), task=task)
+    if assignee:
+        notify(assignee, f"Вам назначена задача «{task.name}» в проекте «{task.project.name}»", task.project, task, actor=user)
+
+
+@transaction.atomic
+def add_task(project, user, *, phase, name, duration, after=None, code="", function=None):
+    if not perm.can_work(user, project):
+        raise PermissionDenied("Недостаточно прав.")
+    cal = load_calendar()
+    start = cal.add(after.forecast_finish, 1) if after else cal.next_working(project.start_date)
+    finish = cal.finish(start, duration)
+    order = (after.order + 1) if after else 0
+    project.tasks.filter(phase=phase, order__gte=order).update(order=F("order") + 1)
+    task = Task.objects.create(
+        project=project, phase=phase, name=name, code=code, duration=duration, order=order,
+        function=function, base_start=start, base_finish=finish,
+        forecast_start=start, forecast_finish=finish, is_custom=True,
+    )
+    if after:
+        TaskLink.objects.create(pred=after, succ=task)
+    log(project, user, "Добавлена задача", name, task=task)
+    return task
+
+
+def delete_task(task, user, reason=""):
+    if not perm.can_work(user, task.project):
+        raise PermissionDenied("Недостаточно прав.")
+    if task.milestone_id:
+        raise ValidationError("Ключевую веху удалить нельзя.")
+    task.is_deleted = True
+    task.save(update_fields=["is_deleted"])
+    log(task.project, user, "Задача удалена", task.name, task=task, reason=reason)
+
+
+def restore_task(task, user):
+    if not perm.can_work(user, task.project):
+        raise PermissionDenied("Недостаточно прав.")
+    task.is_deleted = False
+    task.save(update_fields=["is_deleted"])
+    log(task.project, user, "Задача восстановлена", task.name, task=task)
+
+
+def check_links(project):
+    try:
+        schedule(_items(live_tasks(project)), _links(project), project.start_date, WorkCalendar())
+    except CycleError as e:
+        raise ValidationError(str(e))
+
