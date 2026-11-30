@@ -1,17 +1,17 @@
 ﻿# Запуск демо и временной публичной ссылки Cloudflare.
-# Запуск: правый клик по файлу -> «Выполнить с помощью PowerShell»
+# Запуск: двойной клик по start-demo.bat (окно не закроется само)
 # или в терминале:  powershell -ExecutionPolicy Bypass -File start-demo.ps1
 Set-Location $PSScriptRoot
 
 docker info *> $null
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Docker не запущен. Откройте Docker Desktop, дождитесь 'Engine running' и запустите скрипт снова." -ForegroundColor Red
-    Read-Host "Enter - выход"; exit 1
+    exit 1
 }
 
 Write-Host "Поднимаю проект..." -ForegroundColor Cyan
 docker compose up -d
-if ($LASTEXITCODE -ne 0) { Read-Host "Ошибка запуска. Enter - выход"; exit 1 }
+if ($LASTEXITCODE -ne 0) { Write-Host "Ошибка запуска (см. выше)." -ForegroundColor Red; exit 1 }
 
 # сеть, в которой работает фронтенд (имя зависит от папки проекта)
 $frontend = docker compose ps -q frontend
@@ -38,4 +38,3 @@ Write-Host ""
 Write-Host "Локально:  http://localhost:$port" -ForegroundColor Green
 if ($url) { Write-Host "Публично:  $url" -ForegroundColor Green } else { Write-Host "Ссылку получить не удалось: docker logs gpp-tunnel" -ForegroundColor Yellow }
 Write-Host "Выключить публичную ссылку: docker rm -f gpp-tunnel"
-Read-Host "Enter - закрыть окно"
