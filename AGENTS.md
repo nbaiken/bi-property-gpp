@@ -87,8 +87,7 @@ uses the defaults. The backend entrypoint runs migrate, `seed`, `ensure_bucket`,
 
 - Windows checkout: keep LF line endings (`.gitattributes`). A CRLF
   `backend/entrypoint.sh` fails with "no such file or directory". When editing
-  files from Python on Windows, write with `newline="
-"`.
+  files from Python on Windows, write with `newline="\n"`.
 - `POSTGRES_HOST` must be `db` inside Docker (set in compose) and `localhost`
   for non-Docker local runs; compose `environment` overrides `.env`.
 - `ALLOWED_HOSTS` must include `backend` (the proxy uses that Host header).

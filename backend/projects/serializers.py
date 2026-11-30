@@ -175,6 +175,9 @@ class TaskSerializer(serializers.ModelSerializer):
     project_name = serializers.CharField(source="project.name", read_only=True)
     phase_name = serializers.CharField(source="phase.name", read_only=True)
     phase_group = serializers.SerializerMethodField()
+    # считаются аннотацией в карточке проекта и «Моих задачах»; в остальных ответах — 0
+    comments_count = serializers.IntegerField(source="n_comments", default=0, read_only=True)
+    files_count = serializers.IntegerField(source="n_files", default=0, read_only=True)
 
     class Meta:
         model = Task
@@ -184,6 +187,7 @@ class TaskSerializer(serializers.ModelSerializer):
             "assignee", "assignee_name", "assignee_note",
             "base_start", "base_finish", "forecast_start", "forecast_finish", "actual_finish",
             "in_progress", "is_custom", "is_deleted", "done", "delay_days", "preds",
+            "comments_count", "files_count",
         ]
         read_only_fields = [f for f in fields if f not in ("name", "in_progress")]
 
@@ -211,10 +215,11 @@ class ProjectWriteSerializer(serializers.ModelSerializer):
 
 class AttachmentSerializer(serializers.ModelSerializer):
     uploaded_by_name = serializers.SerializerMethodField()
+    task_name = serializers.CharField(source="task.name", default=None, read_only=True)
 
     class Meta:
         model = Attachment
-        fields = ["id", "name", "size", "uploaded_by_name", "created_at"]
+        fields = ["id", "task", "task_name", "name", "size", "uploaded_by_name", "created_at"]
 
     def get_uploaded_by_name(self, a):
         return user_name(a.uploaded_by)

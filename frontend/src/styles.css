@@ -31,3 +31,24 @@ body {
 .gantt text {
   font-family: Montserrat, sans-serif;
 }
+
+/* Колонка «Готово» в ГПР всегда видна у правого края */
+.col-done {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: var(--mantine-color-body);
+  box-shadow: -6px 0 8px -6px rgba(30, 30, 79, 0.18);
+}
+.row-late td.col-done { background: #fff5f5; }
+.row-done td.col-done { background: #f3fbf6; }
+
+/* бейджи в таблицах не обрезаем */
+.mantine-Table-td .mantine-Badge-root {
+  max-width: none;
+  flex-shrink: 0;
+  overflow: visible;
+}
+.mantine-Table-td .mantine-Badge-label {
+  overflow: visible;
+}

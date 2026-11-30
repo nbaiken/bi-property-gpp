@@ -114,6 +114,8 @@ export interface Task {
   done: boolean;
   delay_days: number;
   preds: Link[];
+  comments_count: number;
+  files_count: number;
 }
 
 export type Health = "ok" | "late" | "over" | "paused" | "draft";

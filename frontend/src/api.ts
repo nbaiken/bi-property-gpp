@@ -214,9 +214,10 @@ export const api = {
     const res = await apiFetch(`/api${path}`, { method: "DELETE" });
     if (!res.ok) await asJson(res);
   },
-  upload: async <T>(path: string, file: File) => {
+  upload: async <T>(path: string, file: File, extra: Record<string, string> = {}) => {
     const fd = new FormData();
     fd.append("file", file);
+    Object.entries(extra).forEach(([k, v]) => fd.append(k, v));
     const res = await apiFetch(`/api${path}`, { method: "POST", body: fd });
     return res.status === 204 ? (null as T) : asJson<T>(res);
   },

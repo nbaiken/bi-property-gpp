@@ -2,7 +2,7 @@ import mimetypes
 from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
-from django.db.models import Prefetch, Q
+from django.db.models import Count, Prefetch, Q
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -218,7 +218,8 @@ class TemplateLinkViewSet(_Catalog):
 
 def _project_detail(project, user):
     tasks = list(project.tasks.select_related("phase", "milestone", "assignee", "function")
-                 .prefetch_related("pred_links"))
+                 .prefetch_related("pred_links")
+                 .annotate(n_comments=Count("comments", distinct=True), n_files=Count("attachments", distinct=True)))
     live = [t for t in tasks if not t.is_deleted]
     row = summary.project_row(project, live)
     return {
@@ -355,8 +356,9 @@ class ProjectViewSet(viewsets.ModelViewSet):
             if not (perm.can_work(request.user, p) or (task and task.assignee_id == request.user.id)):
                 raise PermissionDenied("Комментировать могут участники проекта.")
             Comment.objects.create(project=p, task=task, author=request.user, text=text)
-            for u in {p.owner, *(p.managers.all())}:
-                services.notify(u, f"Комментарий в «{p.name}»: {text[:80]}", p, task, actor=request.user)
+            where = f"«{p.name}»" + (f", задача «{task.name}»" if task else "")
+            for u in {p.owner, *(p.managers.all()), *([task.assignee] if task and task.assignee else [])}:
+                services.notify(u, f"Комментарий в {where}: {text[:80]}", p, task, actor=request.user)
         qs = p.comments.select_related("author", "task")
         if tid := request.query_params.get("task"):
             qs = qs.filter(task_id=tid)
@@ -373,15 +375,21 @@ class ProjectViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["get", "post"], parser_classes=[MultiPartParser])
     def files(self, request, pk=None):
         p = self.get_object()
+        tid = request.data.get("task") if request.method == "POST" else request.query_params.get("task")
+        task = get_object_or_404(Task, pk=tid, project=p) if tid else None
         if request.method == "POST":
-            if not perm.can_work(request.user, p) and not p.tasks.filter(assignee=request.user).exists():
-                raise PermissionDenied("Загружать файлы могут участники проекта.")
+            allowed = perm.can_work_task(request.user, task) if task else perm.can_work(request.user, p)
+            if not allowed:
+                raise PermissionDenied("Загружать файлы могут участники проекта и исполнитель задачи.")
             f = request.FILES.get("file")
             if not f:
                 raise ValidationError({"file": "Файл не передан."})
-            Attachment.objects.create(project=p, file=f, name=f.name, size=f.size, uploaded_by=request.user)
-            services.log(p, request.user, "Загружен файл", f.name)
-        return Response(AttachmentSerializer(p.attachments.select_related("uploaded_by"), many=True).data)
+            Attachment.objects.create(project=p, task=task, file=f, name=f.name, size=f.size, uploaded_by=request.user)
+            services.log(p, request.user, "Загружен файл", f.name, task=task)
+        qs = p.attachments.select_related("uploaded_by", "task")
+        if task:
+            qs = qs.filter(task=task)
+        return Response(AttachmentSerializer(qs, many=True).data)
 
     @action(detail=True, methods=["get", "post"], parser_classes=[MultiPartParser])
     def photo(self, request, pk=None):
@@ -540,7 +548,8 @@ def my_tasks(request):
     qs = (Task.objects.filter(assignee=request.user, is_deleted=False)
           .exclude(project__status__in=["archived", "draft"])
           .select_related("project", "phase", "milestone", "assignee", "function")
-          .prefetch_related("pred_links"))
+          .prefetch_related("pred_links")
+          .annotate(n_comments=Count("comments", distinct=True), n_files=Count("attachments", distinct=True)))
     if request.query_params.get("done") != "1":
         qs = qs.filter(actual_finish__isnull=True)
     return Response(TaskSerializer(qs.order_by("forecast_finish"), many=True).data)

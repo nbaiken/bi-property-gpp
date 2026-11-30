@@ -17,6 +17,7 @@ import { api } from "../api";
 import { fmtDate } from "../lib";
 import type { Impact, Phase, ProjectDetail, Task } from "../types";
 import { DelayBadge, notifyError, notifyOk, PersonSelect } from "./common";
+import { TaskDrawer } from "./TaskDrawer";
 import { notifyImpact, openAddTask, openBaseline, openCompleteWithDate, openShift } from "./TaskDialogs";
 
 type Mode = "phases" | "kt" | "all";
@@ -28,6 +29,7 @@ export function TaskTable({ project, userId, onChanged }: { project: ProjectDeta
   const [showDeleted, setShowDeleted] = useState(false);
   const [selected, setSelected] = useState<number[]>([]);
   const [bulkUser, setBulkUser] = useState<number | null>(null);
+  const [openTask, setOpenTask] = useState<Task | null>(null);
   const can = project.can;
   const draft = project.status === "draft";
   const mine = (t: Task) => t.assignee === userId;
@@ -63,6 +65,7 @@ export function TaskTable({ project, userId, onChanged }: { project: ProjectDeta
 
   return (
     <>
+      <TaskDrawer task={openTask} onClose={() => setOpenTask(null)} onChanged={onChanged} />
       <Group justify="space-between" mb="sm" wrap="wrap">
         <SegmentedControl size="xs" value={mode} onChange={(v) => { setMode(v as Mode); setClosed({}); }}
           data={[{ value: "phases", label: "Только фазы" }, { value: "kt", label: "Фазы и вехи" }, { value: "all", label: "Все задачи" }]} />
@@ -84,11 +87,11 @@ export function TaskTable({ project, userId, onChanged }: { project: ProjectDeta
         </Group>
       )}
 
-      <Table.ScrollContainer minWidth={1100}>
+      <Table.ScrollContainer minWidth={1250}>
         <Table verticalSpacing={6} fz="sm" highlightOnHover>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th w={34}>✓</Table.Th>
+              <Table.Th w={34} />
               <Table.Th>Код</Table.Th>
               <Table.Th>Задача</Table.Th>
               <Table.Th>Отставание</Table.Th>
@@ -97,6 +100,7 @@ export function TaskTable({ project, userId, onChanged }: { project: ProjectDeta
               <Table.Th>Факт</Table.Th>
               <Table.Th>Исполнитель</Table.Th>
               <Table.Th w={40} />
+              <Table.Th className="col-done">Готово</Table.Th>
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -118,7 +122,7 @@ export function TaskTable({ project, userId, onChanged }: { project: ProjectDeta
                           : selected.filter((i) => !allIds.includes(i)))} />
                     )}
                   </Table.Td>
-                  <Table.Td colSpan={8}>
+                  <Table.Td colSpan={9}>
                     {isClosed ? "▸" : "▾"} {ph.name}
                     <Text span c="dimmed" fw={400} ml="sm" size="xs">задач {ts.length} · выполнено {done}</Text>
                     {late > 0 && <Text span c="red" ml="sm" size="xs">с отставанием {late}</Text>}
@@ -132,20 +136,17 @@ export function TaskTable({ project, userId, onChanged }: { project: ProjectDeta
                           <Checkbox size="xs" variant="outline" aria-label="Выбрать" checked={selected.includes(t.id)}
                             onChange={(e) => setSelected(e.currentTarget.checked ? [...selected, t.id] : selected.filter((i) => i !== t.id))} />
                         )}
-                        <Tooltip label={t.done ? "Выполнено" : canTask(t) ? "Отметить выполненной (сегодня)" : "Нет прав"}>
-                          <Checkbox color="teal" aria-label="Выполнено" checked={t.done}
-                            disabled={t.is_deleted || draft || (t.done ? !can.manage : !canTask(t))}
-                            onChange={() => (t.done
-                              ? modals.openConfirmModal({ title: "Снять отметку о выполнении?", onConfirm: () => call(`/tasks/${t.id}/reopen/`) })
-                              : complete(t))} />
-                        </Tooltip>
                       </Group>
                     </Table.Td>
                     <Table.Td c="dimmed">{t.code}</Table.Td>
                     <Table.Td style={{ whiteSpace: "normal", minWidth: 260 }} fw={t.milestone ? 700 : 400}>
                       {t.milestone_code && <Badge size="xs" mr={6} variant="filled" color="royal">{t.milestone_code}</Badge>}
-                      {t.name}
+                      <Text span inherit className="clickable" td="underline dotted" onClick={() => setOpenTask(t)}>{t.name}</Text>
                       {t.is_custom && <Badge size="xs" ml={6} variant="light" color="gray">вне шаблона</Badge>}
+                      <Group gap={8} mt={2}>
+                        <Text size="xs" c={t.comments_count ? "indigo" : "dimmed"} className="clickable" onClick={() => setOpenTask(t)}>💬 {t.comments_count}</Text>
+                        <Text size="xs" c={t.files_count ? "indigo" : "dimmed"} className="clickable" onClick={() => setOpenTask(t)}>📎 {t.files_count}</Text>
+                      </Group>
                     </Table.Td>
                     <Table.Td><DelayBadge days={t.delay_days} done={t.done} /></Table.Td>
                     <Table.Td>{fmtDate(t.base_start)} – {fmtDate(t.base_finish)}</Table.Td>
@@ -180,6 +181,18 @@ export function TaskTable({ project, userId, onChanged }: { project: ProjectDeta
                           </Menu.Dropdown>
                         </Menu>
                       )}
+                    </Table.Td>
+                    <Table.Td className="col-done">
+                      {t.done ? (
+                        <Tooltip label={can.manage ? "Снять отметку о выполнении" : `Выполнено ${fmtDate(t.actual_finish)}`}>
+                          <Badge size="lg" color="teal" variant="light" className={can.manage ? "clickable" : undefined}
+                            onClick={() => can.manage && modals.openConfirmModal({ title: "Снять отметку о выполнении?", onConfirm: () => call(`/tasks/${t.id}/reopen/`) })}>
+                            ✓ {fmtDate(t.actual_finish)}
+                          </Badge>
+                        </Tooltip>
+                      ) : !t.is_deleted && !draft && canTask(t) ? (
+                        <Button size="xs" color="teal" leftSection="✓" onClick={() => complete(t)}>Выполнено</Button>
+                      ) : null}
                     </Table.Td>
                   </Table.Tr>
                 )),
