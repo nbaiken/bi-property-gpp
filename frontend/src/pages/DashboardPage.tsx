@@ -17,7 +17,7 @@ import { modals } from "@mantine/modals";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth/AuthContext";
-import { Gantt, type GanttMode, type GanttRow } from "../components/Gantt";
+import { Gantt, GanttLegend, type GanttMode, type GanttRow } from "../components/Gantt";
 import { DelayBadge, HealthBadge, notifyError, HScroll } from "../components/common";
 import { fmtDate, signed } from "../lib";
 import type { Health, ProjectRow, Roadmap, Task, WorkloadRow } from "../types";
@@ -32,6 +32,13 @@ const BADGE: Record<Health, { bg: string; color: string }> = {
   paused: { bg: "#F1F3F5", color: "#6B7280" },
   draft: { bg: "#EEF0FA", color: brand.indigo },
 };
+
+const LEGEND_STATUSES = [
+  { text: "в графике", ...BADGE.ok },
+  { text: "отставание +N дн", ...BADGE.late },
+  { text: "ГПП +N дн — прогноз позже срока ГПП", ...BADGE.over },
+  { text: "приостановлен", ...BADGE.paused },
+];
 
 function badgeText(p: DashProject) {
   if (p.health === "over") return `ГПП +${p.gpp_over_days} дн`;
@@ -194,12 +201,14 @@ export default function DashboardPage() {
       {construction.length > 0 && (
         <Card>
           <Title order={4} mb="xs">Дорожная карта: проекты в стадии СМР</Title>
+          <GanttLegend groups={construction.flatMap((p) => p.segments)} mode={mode} marksLabel="Старт продаж (КТ7) / ввод (КТ9)" statuses={LEGEND_STATUSES} />
           <Gantt rows={construction.map(toRow)} mode={mode} onRowClick={open} />
         </Card>
       )}
       {prospect.length > 0 && (
         <Card>
           <Title order={4} mb="xs">Дорожная карта: перспективные проекты</Title>
+          <GanttLegend groups={prospect.flatMap((p) => p.segments)} mode={mode} marksLabel="Старт продаж (КТ7) / ввод (КТ9)" statuses={LEGEND_STATUSES} />
           <Gantt rows={prospect.map(toRow)} mode={mode} onRowClick={open} />
         </Card>
       )}

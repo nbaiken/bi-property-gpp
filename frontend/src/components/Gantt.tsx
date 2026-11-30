@@ -149,3 +149,38 @@ export function Gantt({
     </div>
   );
 }
+
+const Diamond = ({ fill, stroke }: { fill: string; stroke: string }) => (
+  <svg width="12" height="12" viewBox="-6 -6 12 12" aria-hidden><path d="M0 -5L5 0L0 5L-5 0Z" fill={fill} stroke={stroke} strokeWidth="1.5" /></svg>
+);
+
+/** Легенда к Gantt: группы фаз, дорожки, вехи, «сегодня» и (опционально) статусы проектов. */
+export function GanttLegend({ groups, mode, marksLabel = "Вехи", statuses }: {
+  groups: { group: string; color: string }[];
+  mode: GanttMode;
+  marksLabel?: string;
+  statuses?: { text: string; color: string; bg: string }[];
+}) {
+  const item = (key: string, icon: React.ReactNode, text: string) => (
+    <span key={key} style={{ display: "inline-flex", alignItems: "center", gap: 6, marginRight: 14, fontSize: 12, color: "#4B5068" }}>
+      {icon}{text}
+    </span>
+  );
+  const bar = (color: string, opacity = 1, h = 10) => <span style={{ width: 22, height: h, borderRadius: h, background: color, opacity, display: "inline-block" }} />;
+  const uniq = [...new Map(groups.map((g) => [g.group, g])).values()];
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", rowGap: 6, marginBottom: 10 }}>
+      {uniq.map((g) => item(g.group, bar(g.color), g.group))}
+      <span style={{ width: "100%" }} />
+      {mode === "both" && item("plan", bar("#8893cf", 0.45, 8), "верхняя полоса — план (ГПП)")}
+      {mode === "both" && item("fc", bar("#27348B"), "нижняя — прогноз")}
+      {item("mp", <Diamond fill="#fff" stroke="#27348B" />, `${marksLabel}: по плану`)}
+      {item("mf", <Diamond fill="#0922D6" stroke="#fff" />, "по прогнозу")}
+      {item("ml", <Diamond fill="#E5484D" stroke="#fff" />, "позже плана")}
+      {item("md", <Diamond fill="#2FA36B" stroke="#fff" />, "выполнена")}
+      {item("today", <span style={{ width: 0, height: 14, borderLeft: "2px dashed #0922D6" }} />, "сегодня")}
+      {statuses && <span style={{ width: "100%" }} />}
+      {statuses?.map((s) => item(s.text, <span style={{ padding: "1px 8px", borderRadius: 10, background: s.bg, color: s.color, fontWeight: 600, fontSize: 11 }}>{s.text}</span>, ""))}
+    </div>
+  );
+}

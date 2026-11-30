@@ -28,7 +28,7 @@ import { modals } from "@mantine/modals";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth/AuthContext";
-import { Gantt, type GanttMode } from "../components/Gantt";
+import { Gantt, GanttLegend, type GanttMode } from "../components/Gantt";
 import { HealthBadge, notifyError, notifyOk, PersonSelect, usePeople } from "../components/common";
 import { TaskTable } from "../components/TaskTable";
 import { fmtDate, fmtDateTime, iso, STAGE, STATUS } from "../lib";
@@ -329,6 +329,7 @@ export default function ProjectPage() {
           <Card>
             <SegmentedControl size="xs" mb="sm" value={mode} onChange={(v) => setMode(v as GanttMode)}
               data={[{ value: "both", label: "План и прогноз" }, { value: "plan", label: "Только план" }, { value: "fc", label: "Только прогноз" }]} />
+            <GanttLegend groups={p.roadmap.segments} mode={mode} marksLabel="Ключевые вехи" />
             <Gantt rows={groups} mode={mode} labelWidth={200} />
           </Card>
         </Tabs.Panel>
