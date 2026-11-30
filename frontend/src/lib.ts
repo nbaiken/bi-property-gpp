@@ -35,13 +35,23 @@ export const ROLE: Record<Role, string> = {
   ceo: "CEO",
   dev_director: "Директор по развитию",
   region_director: "Директор управления",
+  region_dev_director: "Директор по развитию управления",
   dev_head: "Руководитель отдела развития",
   dev_manager: "Менеджер по развитию",
   executor: "Исполнитель",
 };
 
 /** Роли, которые ведут проекты (рабочее место, создание). */
-export const WORKS_ON_PROJECTS = new Set<string>(["dev_director", "dev_head", "dev_manager"]);
+export const WORKS_ON_PROJECTS = new Set<string>(["dev_director", "region_dev_director", "dev_head", "dev_manager"]);
+/** Кто может быть владельцем проекта. */
+export const OWNER_ROLES = ["dev_director", "region_dev_director", "dev_head", "dev_manager"];
+
+export const TIER_NAMES: Record<number, string> = {
+  2: "Руководитель отдела развития",
+  3: "Директор по развитию управления",
+  4: "Директор управления / Директор по развитию",
+  5: "CEO",
+};
 
 export const TASK_STATE: Record<TaskState, { label: string; color: string }> = {
   planned: { label: "Запланирована", color: "gray" },

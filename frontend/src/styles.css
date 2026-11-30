@@ -104,3 +104,6 @@ body {
 }
 .hscroll-tall::-webkit-scrollbar { width: 10px; }
 .hscroll-tall thead { z-index: 3; }
+.kanban-lane { background: #f8f9fd; }
+.kanban-lane .kanban-col { min-height: 80px; padding: 8px; }
+.kanban-head { padding: 0 12px; }

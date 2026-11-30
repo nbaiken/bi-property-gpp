@@ -19,7 +19,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth/AuthContext";
 import { notifyError, PersonSelect, HScroll } from "../components/common";
-import { fmtDate, iso } from "../lib";
+import { fmtDate, iso, OWNER_ROLES } from "../lib";
 import type { City, ProjectDetail, ProjectType, Template } from "../types";
 
 interface PreviewRow {
@@ -89,7 +89,7 @@ export default function NewProjectPage() {
   };
 
   const step1ok = f.type && f.template && f.name.trim() && f.city && f.owner;
-  const canApprove = user?.role === "dev_director" || user?.id === f.owner || user?.is_superuser;
+  const canApprove = user?.role === "dev_director" || user?.role === "region_dev_director" || user?.id === f.owner || user?.is_superuser;
 
   return (
     <Stack>
@@ -105,7 +105,7 @@ export default function NewProjectPage() {
               <TextInput label="Название" required value={f.name} onChange={(e) => setF({ ...f, name: e.currentTarget.value })} />
               <Select label="Город" required data={cities.map((c) => ({ value: String(c.id), label: `${c.name} · ${c.directorate_name}` }))}
                 value={f.city} onChange={(v) => setF({ ...f, city: v })} />
-              <PersonSelect label="Владелец (руководитель отдела развития)" required roles={["dev_head", "dev_director"]}
+              <PersonSelect label="Владелец проекта" required roles={OWNER_ROLES}
                 value={f.owner} onChange={(v) => setF({ ...f, owner: v })} />
               <DateInput label="Срок ГПП (необязательно)" valueFormat="DD.MM.YYYY" clearable value={f.gpp} onChange={(v) => setF({ ...f, gpp: v })} />
               <NumberInput label="Площадь, м²" value={f.area} onChange={(v) => setF({ ...f, area: v })} thousandSeparator=" " />

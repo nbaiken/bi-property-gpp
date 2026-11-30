@@ -29,6 +29,7 @@ import ProjectsPage from "./pages/ProjectsPage";
 import NewProjectPage from "./pages/NewProjectPage";
 import ProjectPage from "./pages/ProjectPage";
 import NotificationsPage from "./pages/NotificationsPage";
+import TiersPage from "./pages/TiersPage";
 import TypesPage from "./pages/admin/TypesPage";
 import TemplatesPage from "./pages/admin/TemplatesPage";
 import TemplateEditorPage from "./pages/admin/TemplateEditorPage";
@@ -55,6 +56,7 @@ createRoot(document.getElementById("root")!).render(
                     <Route path="projects/new" element={<NewProjectPage />} />
                     <Route path="projects/:id" element={<ProjectPage />} />
                     <Route path="notifications" element={<NotificationsPage />} />
+                    <Route path="tiers" element={<TiersPage />} />
                     <Route path="admin/audit" element={<AuditPage />} />
                     <Route element={<RequireAdmin />}>
                       <Route path="admin/users" element={<UsersPage />} />

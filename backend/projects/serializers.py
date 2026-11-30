@@ -22,6 +22,8 @@ from .models import (
     TemplateLink,
     TemplatePhase,
     TemplateTask,
+    PersonalTask,
+    Escalation,
     fio,
 )
 
@@ -181,6 +183,7 @@ class TaskSerializer(serializers.ModelSerializer):
     # считаются аннотацией в карточке проекта и «Моих задачах»; в остальных ответах — 0
     comments_count = serializers.IntegerField(source="n_comments", default=0, read_only=True)
     files_count = serializers.IntegerField(source="n_files", default=0, read_only=True)
+    escalation_level = serializers.IntegerField(source="esc_level", default=None, read_only=True)
 
     class Meta:
         model = Task
@@ -190,7 +193,7 @@ class TaskSerializer(serializers.ModelSerializer):
             "assignee", "assignee_name", "assignee_note",
             "base_start", "base_finish", "forecast_start", "forecast_finish", "actual_start", "actual_finish",
             "in_progress", "is_custom", "is_deleted", "done", "state", "overdue_days", "delay_days", "preds",
-            "comments_count", "files_count",
+            "comments_count", "files_count", "escalation_level",
         ]
         read_only_fields = [f for f in fields if f != "name"]  # статус — через start/stop/complete
 
@@ -263,6 +266,51 @@ class BaselineSerializer(serializers.ModelSerializer):
 
     def get_created_by_name(self, b):
         return user_name(b.created_by)
+
+
+class PersonalTaskSerializer(serializers.ModelSerializer):
+    project_name = serializers.CharField(source="project.name", default=None, read_only=True)
+
+    class Meta:
+        model = PersonalTask
+        fields = ["id", "title", "note", "due", "project", "project_name", "state", "done_at", "created_at"]
+        read_only_fields = ["done_at", "created_at"]
+
+
+class EscalationSerializer(serializers.ModelSerializer):
+    task_name = serializers.CharField(source="task.name", read_only=True)
+    task_code = serializers.CharField(source="task.code", read_only=True)
+    project = serializers.IntegerField(source="task.project_id", read_only=True)
+    project_name = serializers.CharField(source="task.project.name", read_only=True)
+    directorate = serializers.CharField(source="task.project.city.directorate.name", read_only=True)
+    directorate_id = serializers.IntegerField(source="task.project.city.directorate_id", read_only=True)
+    assignee_name = serializers.SerializerMethodField()
+    raised_by_name = serializers.SerializerMethodField()
+    resolved_by_name = serializers.SerializerMethodField()
+    forecast_finish = serializers.DateField(source="task.forecast_finish", read_only=True)
+    overdue_days = serializers.IntegerField(source="task.overdue_days", read_only=True)
+    milestone_code = serializers.CharField(source="task.milestone.code", default=None, read_only=True)
+    can_act = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Escalation
+        fields = ["id", "task", "task_name", "task_code", "project", "project_name", "directorate", "directorate_id",
+                  "assignee_name", "level", "question", "auto", "status", "decision", "raised_by_name",
+                  "resolved_by_name", "created_at", "level_changed_at", "resolved_at", "forecast_finish",
+                  "overdue_days", "milestone_code", "can_act"]
+
+    def get_assignee_name(self, e):
+        return user_name(e.task.assignee)
+
+    def get_raised_by_name(self, e):
+        return user_name(e.raised_by) if e.raised_by else ("система" if e.auto else None)
+
+    def get_resolved_by_name(self, e):
+        return user_name(e.resolved_by)
+
+    def get_can_act(self, e):
+        from .escalations import can_act
+        return e.status == "open" and can_act(self.context["request"].user, e)
 
 
 class NotificationSerializer(serializers.ModelSerializer):

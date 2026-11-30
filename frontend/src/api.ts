@@ -36,6 +36,7 @@ export type Role =
   | "ceo"
   | "dev_director"
   | "region_director"
+  | "region_dev_director"
   | "dev_head"
   | "dev_manager"
   | "executor";

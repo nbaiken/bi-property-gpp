@@ -20,6 +20,7 @@ class Role(models.TextChoices):
     CEO = "ceo", "CEO"
     DEV_DIRECTOR = "dev_director", "Директор по развитию"
     REGION_DIRECTOR = "region_director", "Директор управления"
+    REGION_DEV_DIRECTOR = "region_dev_director", "Директор по развитию управления"
     DEV_HEAD = "dev_head", "Руководитель отдела развития"
     DEV_MANAGER = "dev_manager", "Менеджер по развитию"
     EXECUTOR = "executor", "Исполнитель"
@@ -402,6 +403,54 @@ class Notification(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class PersonalTask(models.Model):
+    """Личная задача вне ГПР — видит только автор."""
+
+    class State(models.TextChoices):
+        TODO = "todo", "Запланирована"
+        DOING = "doing", "В работе"
+        DONE = "done", "Выполнена"
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="personal_tasks")
+    title = models.CharField(max_length=400)
+    note = models.TextField(blank=True)
+    due = models.DateField(null=True, blank=True)
+    project = models.ForeignKey(Project, null=True, blank=True, on_delete=models.SET_NULL)
+    state = models.CharField(max_length=8, choices=State.choices, default=State.TODO)
+    done_at = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["due", "id"]
+
+
+class Escalation(models.Model):
+    """Вопрос по задаче ГПР, вынесенный на уровень выше (доска тиров).
+
+    Tier 2 — руководитель отдела развития (владелец проекта), 3 — директор по
+    развитию управления, 4 — директор управления и директор по развитию, 5 — CEO.
+    """
+
+    class Status(models.TextChoices):
+        OPEN = "open", "Открыт"
+        RESOLVED = "resolved", "Решён"
+
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="escalations")
+    level = models.PositiveSmallIntegerField(default=2)
+    question = models.TextField()
+    auto = models.BooleanField(default=False, help_text="Создана автоматически по просрочке.")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.OPEN)
+    decision = models.TextField(blank=True)
+    raised_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    resolved_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    level_changed_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-level", "created_at"]
 
 
 @receiver(post_save, sender=settings.AUTH_USER_MODEL)

@@ -11,7 +11,8 @@ from rest_framework.permissions import SAFE_METHODS, BasePermission
 
 from .models import Role
 
-CREATORS = {Role.DEV_DIRECTOR, Role.DEV_HEAD, Role.DEV_MANAGER}
+CREATORS = {Role.DEV_DIRECTOR, Role.REGION_DEV_DIRECTOR, Role.DEV_HEAD, Role.DEV_MANAGER}
+TOP_TIER = 5
 
 
 def role(user) -> str | None:
@@ -23,8 +24,30 @@ def is_director(user) -> bool:
     return user.is_superuser or role(user) == Role.DEV_DIRECTOR
 
 
+def directorate_id(user):
+    p = getattr(user, "profile", None)
+    return p.directorate_id if p else None
+
+
 def can_manage(user, project) -> bool:
-    return is_director(user) or project.owner_id == user.id
+    if is_director(user) or project.owner_id == user.id:
+        return True
+    # директор по развитию управления — по проектам своего управления
+    return role(user) == Role.REGION_DEV_DIRECTOR and directorate_id(user) == project.city.directorate_id
+
+
+def tier(user, project) -> int:
+    """Уровень, на котором пользователь решает вопросы по проекту (0 — не решает)."""
+    if user.is_superuser or role(user) == Role.CEO:
+        return TOP_TIER
+    r, same_dir = role(user), directorate_id(user) == project.city.directorate_id
+    if r == Role.DEV_DIRECTOR or (r == Role.REGION_DIRECTOR and same_dir):
+        return 4
+    if r == Role.REGION_DEV_DIRECTOR and same_dir:
+        return 3
+    if project.owner_id == user.id:
+        return 2
+    return 0
 
 
 def can_work(user, project) -> bool:

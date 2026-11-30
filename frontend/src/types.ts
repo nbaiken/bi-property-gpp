@@ -121,6 +121,45 @@ export interface Task {
   preds: Link[];
   comments_count: number;
   files_count: number;
+  escalation_level: number | null;
+}
+
+export interface PersonalTask {
+  id: number;
+  title: string;
+  note: string;
+  due: string | null;
+  project: number | null;
+  project_name: string | null;
+  state: "todo" | "doing" | "done";
+  done_at: string | null;
+  created_at: string;
+}
+
+export interface Escalation {
+  id: number;
+  task: number;
+  task_name: string;
+  task_code: string;
+  project: number;
+  project_name: string;
+  directorate: string;
+  directorate_id: number;
+  assignee_name: string | null;
+  level: number;
+  question: string;
+  auto: boolean;
+  status: "open" | "resolved";
+  decision: string;
+  raised_by_name: string | null;
+  resolved_by_name: string | null;
+  created_at: string;
+  level_changed_at: string;
+  resolved_at: string | null;
+  forecast_finish: string | null;
+  overdue_days: number;
+  milestone_code: string | null;
+  can_act: boolean;
 }
 
 export type Health = "ok" | "late" | "over" | "paused" | "draft";

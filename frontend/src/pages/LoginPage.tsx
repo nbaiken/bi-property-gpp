@@ -19,6 +19,7 @@ import { Logo } from "../brand/Logo";
 // Демо-учётки по ролям (manage.py seed). Пароль — DEMO_PASSWORD из .env.
 const DEMO = [
   ["director", "Директор по развитию"],
+  ["dev.north", "Дир. по развитию Север"],
   ["head.north", "Руководитель развития"],
   ["manager", "Менеджер"],
   ["lawyer", "Юрист"],

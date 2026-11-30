@@ -2,7 +2,7 @@ import mimetypes
 from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, Max, Prefetch, Q
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -14,7 +14,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from . import permissions as perm
-from . import services, summary
+from . import escalations, services, summary
 from .models import (
     Attachment,
     CalendarDay,
@@ -26,6 +26,8 @@ from .models import (
     Milestone,
     Notification,
     PassportField,
+    PersonalTask,
+    Escalation,
     Project,
     ProjectPhase,
     ProjectType,
@@ -50,6 +52,8 @@ from .serializers import (
     NotificationSerializer,
     PassportFieldSerializer,
     PersonSerializer,
+    PersonalTaskSerializer,
+    EscalationSerializer,
     PhaseSerializer,
     ProjectTypeSerializer,
     ProjectWriteSerializer,
@@ -219,7 +223,8 @@ class TemplateLinkViewSet(_Catalog):
 def _project_detail(project, user):
     tasks = list(project.tasks.select_related("phase", "milestone", "assignee__profile", "function")
                  .prefetch_related("pred_links")
-                 .annotate(n_comments=Count("comments", distinct=True), n_files=Count("attachments", distinct=True)))
+                 .annotate(n_comments=Count("comments", distinct=True), n_files=Count("attachments", distinct=True),
+                           esc_level=Max("escalations__level", filter=Q(escalations__status="open"))))
     live = [t for t in tasks if not t.is_deleted]
     row = summary.project_row(project, live)
     return {
@@ -561,7 +566,8 @@ def my_tasks(request):
           .exclude(project__status__in=["archived", "draft"])
           .select_related("project", "phase", "milestone", "assignee__profile", "function")
           .prefetch_related("pred_links")
-          .annotate(n_comments=Count("comments", distinct=True), n_files=Count("attachments", distinct=True)))
+          .annotate(n_comments=Count("comments", distinct=True), n_files=Count("attachments", distinct=True),
+                    esc_level=Max("escalations__level", filter=Q(escalations__status="open"))))
     if request.query_params.get("done") != "1":
         qs = qs.filter(actual_finish__isnull=True)
     return Response(TaskSerializer(qs.order_by("forecast_finish"), many=True).data)
@@ -622,6 +628,66 @@ def person_tasks(request, pk):
           .exclude(project__status="archived")
           .select_related("project", "phase", "milestone", "assignee__profile", "function").order_by("forecast_finish"))
     return Response(TaskSerializer(ts, many=True).data)
+
+
+class PersonalTaskViewSet(viewsets.ModelViewSet):
+    """Личные задачи вне проектов — только свои."""
+
+    serializer_class = PersonalTaskSerializer
+
+    def get_queryset(self):
+        return PersonalTask.objects.filter(user=self.request.user).select_related("project")
+
+    def perform_create(self, ser):
+        ser.save(user=self.request.user)
+
+    def perform_update(self, ser):
+        st = ser.validated_data.get("state")
+        done_at = timezone.localdate() if st == PersonalTask.State.DONE else None if st else ser.instance.done_at
+        ser.save(done_at=done_at)
+
+
+class EscalationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    """Доска тиров."""
+
+    serializer_class = EscalationSerializer
+
+    def get_queryset(self):
+        qs = Escalation.objects.select_related(
+            "task__project__city__directorate", "task__project__owner", "task__assignee__profile",
+            "task__milestone", "raised_by__profile", "resolved_by__profile")
+        if self.request.query_params.get("resolved") == "1":
+            since = timezone.now() - timedelta(days=30)
+            return qs.filter(status="resolved", resolved_at__gte=since).order_by("-resolved_at")
+        return qs.filter(status="open")
+
+    def list(self, request):
+        escalations.sync_overdue()
+        return super().list(request)
+
+    @action(detail=False, methods=["post"], url_path="raise")
+    def raise_(self, request):
+        t = get_object_or_404(Task.objects.select_related("project"), pk=request.data.get("task"))
+        e = escalations.raise_question(t, request.user, request.data.get("question", ""))
+        return Response(EscalationSerializer(e, context={"request": request}).data, status=201)
+
+    @action(detail=True, methods=["post"])
+    def up(self, request, pk=None):
+        e = self.get_object()
+        escalations.move(e, request.user, +1, request.data.get("note", ""))
+        return Response(status=204)
+
+    @action(detail=True, methods=["post"])
+    def down(self, request, pk=None):
+        e = self.get_object()
+        escalations.move(e, request.user, -1, request.data.get("note", ""))
+        return Response(status=204)
+
+    @action(detail=True, methods=["post"])
+    def resolve(self, request, pk=None):
+        e = self.get_object()
+        escalations.resolve(e, request.user, request.data.get("decision", ""))
+        return Response(status=204)
 
 
 class NotificationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):

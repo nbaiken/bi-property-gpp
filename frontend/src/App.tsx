@@ -93,6 +93,7 @@ export default function App() {
         {link("/", "Дашборд")}
         {(WORKS_ON_PROJECTS.has(role) || user?.is_superuser) && link("/workspace", "Рабочее место")}
         {link("/my-tasks", "Мои задачи")}
+        {link("/tiers", "Доска тиров")}
         {link("/projects", "Реестр проектов")}
         {(user?.is_staff || role === "dev_director") && (
           <>

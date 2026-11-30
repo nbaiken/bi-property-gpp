@@ -20,6 +20,8 @@ router.register(r"projects", views.ProjectViewSet)
 router.register(r"tasks", views.TaskViewSet)
 router.register(r"task-links", views.TaskLinkViewSet)
 router.register(r"attachments", views.AttachmentViewSet)
+router.register(r"personal-tasks", views.PersonalTaskViewSet, basename="personal-task")
+router.register(r"escalations", views.EscalationViewSet, basename="escalation")
 router.register(r"notifications", views.NotificationViewSet, basename="notification")
 router.register(r"audit", views.AuditViewSet, basename="audit")
 

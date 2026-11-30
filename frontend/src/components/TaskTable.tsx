@@ -16,7 +16,7 @@ import { api } from "../api";
 import { TASK_STATE } from "../lib";
 import type { Phase, ProjectDetail, Task, TaskState } from "../types";
 import { HScroll, notifyError, notifyOk, PersonSelect } from "./common";
-import { openAddTask, openBaseline, openCompleteWithDate, openShift } from "./TaskDialogs";
+import { openAddTask, openBaseline, openCompleteWithDate, openRaise, openShift } from "./TaskDialogs";
 import { TaskDrawer } from "./TaskDrawer";
 import { TaskDue, TaskMainAction, TaskStateBadge } from "./taskui";
 
@@ -157,6 +157,7 @@ export function TaskTable({ project, userId, onChanged }: { project: ProjectDeta
                       <Group gap={10}>
                         <Text size="xs" c="dimmed">{t.code}</Text>
                         {t.is_custom && <Text size="xs" c="dimmed">вне шаблона</Text>}
+                        {t.escalation_level && <Badge size="xs" color="orange" variant="filled">Tier {t.escalation_level}</Badge>}
                         {t.comments_count > 0 && <Text size="xs" c="indigo" className="clickable" onClick={() => setOpenTask(t)}>💬 {t.comments_count}</Text>}
                         {t.files_count > 0 && <Text size="xs" c="indigo" className="clickable" onClick={() => setOpenTask(t)}>📎 {t.files_count}</Text>}
                       </Group>
@@ -193,6 +194,7 @@ export function TaskTable({ project, userId, onChanged }: { project: ProjectDeta
                               <>
                                 <Menu.Item onClick={() => setOpenTask(t)}>Открыть: комментарии и файлы</Menu.Item>
                                 {!t.done && canTask(t) && <Menu.Item onClick={() => openShift(t, onChanged)}>Перенести срок…</Menu.Item>}
+                                {!t.done && canTask(t) && <Menu.Item color="orange" onClick={() => openRaise(t, onChanged)}>Вынести вопрос на уровень выше…</Menu.Item>}
                                 {can.edit_baseline && <Menu.Item onClick={() => openBaseline(t, draft, onChanged)}>Изменить план…</Menu.Item>}
                                 {!t.done && !draft && can.manage && <Menu.Item onClick={() => openCompleteWithDate(t, onChanged)}>Закрыть с датой…</Menu.Item>}
                                 {can.work && !t.milestone && <Menu.Item color="red" onClick={() => remove(t)}>Удалить из проекта</Menu.Item>}

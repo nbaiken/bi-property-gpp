@@ -37,6 +37,8 @@ DEMO = [
     ("director@bi-property.local", "Демо", "Директор по развитию", Role.DEV_DIRECTOR, "Директор по развитию", None),
     ("north@bi-property.local", "Демо", "Директор Север", Role.REGION_DIRECTOR, None, "Север"),
     ("south@bi-property.local", "Демо", "Директор Юг", Role.REGION_DIRECTOR, None, "Юг"),
+    ("dev.north@bi-property.local", "Демо", "Директор по развитию Север", Role.REGION_DEV_DIRECTOR, "Директор по развитию", "Север"),
+    ("dev.south@bi-property.local", "Демо", "Директор по развитию Юг", Role.REGION_DEV_DIRECTOR, "Директор по развитию", "Юг"),
     ("head.north@bi-property.local", "Демо", "Руководитель развития Север", Role.DEV_HEAD, "Менеджер по развитию", None),
     ("head.south@bi-property.local", "Демо", "Руководитель развития Юг", Role.DEV_HEAD, "Менеджер по развитию", None),
     ("manager@bi-property.local", "Демо", "Менеджер по развитию", Role.DEV_MANAGER, "Менеджер по развитию", None),

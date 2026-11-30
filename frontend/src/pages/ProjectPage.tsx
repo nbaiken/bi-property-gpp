@@ -31,7 +31,7 @@ import { useAuth } from "../auth/AuthContext";
 import { Gantt, GanttLegend, type GanttMode } from "../components/Gantt";
 import { HealthBadge, notifyError, notifyOk, PersonSelect, usePeople } from "../components/common";
 import { TaskTable } from "../components/TaskTable";
-import { fmtDate, fmtDateTime, iso, STAGE, STATUS } from "../lib";
+import { fmtDate, fmtDateTime, iso, OWNER_ROLES, STAGE, STATUS } from "../lib";
 import type { Change, ProjectDetail } from "../types";
 
 interface Attachment { id: number; name: string; size: number; uploaded_by_name: string | null; created_at: string }
@@ -108,7 +108,7 @@ function Passport({ p, reload }: { p: ProjectDetail; reload: () => void }) {
             <Kv k={`Ключевая веха (${p.key_milestone ?? "—"})`} v={`${fmtDate(p.key_base)} → ${fmtDate(p.key_forecast)}`}
               c={p.gpp_over_days && p.gpp_over_days > 0 ? "red" : undefined} />
             {edit && p.can.manage
-              ? <PersonSelect size="xs" label="Владелец" roles={["dev_head", "dev_director"]} value={owner} onChange={setOwner} />
+              ? <PersonSelect size="xs" label="Владелец" roles={OWNER_ROLES} value={owner} onChange={setOwner} />
               : <Kv k="Владелец" v={p.owner} />}
             {edit
               ? <MultiSelect size="xs" label="Менеджеры" searchable data={people.map((x) => ({ value: String(x.id), label: x.name }))} value={managers} onChange={setManagers} />
