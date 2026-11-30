@@ -291,13 +291,14 @@ class EscalationSerializer(serializers.ModelSerializer):
     overdue_days = serializers.IntegerField(source="task.overdue_days", read_only=True)
     milestone_code = serializers.CharField(source="task.milestone.code", default=None, read_only=True)
     can_act = serializers.SerializerMethodField()
+    deciders = serializers.SerializerMethodField()
 
     class Meta:
         model = Escalation
         fields = ["id", "task", "task_name", "task_code", "project", "project_name", "directorate", "directorate_id",
                   "assignee_name", "level", "question", "auto", "status", "decision", "raised_by_name",
                   "resolved_by_name", "created_at", "level_changed_at", "resolved_at", "forecast_finish",
-                  "overdue_days", "milestone_code", "can_act"]
+                  "overdue_days", "milestone_code", "can_act", "deciders"]
 
     def get_assignee_name(self, e):
         return user_name(e.task.assignee)
@@ -307,6 +308,10 @@ class EscalationSerializer(serializers.ModelSerializer):
 
     def get_resolved_by_name(self, e):
         return user_name(e.resolved_by)
+
+    def get_deciders(self, e):
+        from .escalations import decider_names
+        return decider_names(e, self.context.setdefault("_deciders", {}))
 
     def get_can_act(self, e):
         from .escalations import can_act

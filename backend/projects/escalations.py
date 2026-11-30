@@ -6,7 +6,7 @@
 """
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
@@ -42,6 +42,15 @@ def _announce(e, actor, text):
         notify(u, f"Tier {e.level}: {text} — «{p.name}», задача «{e.task.name}»", p, e.task, actor=actor)
 
 
+def decider_names(e, cache):
+    """ФИО тех, кто решает вопрос на текущем уровне (cache — на один ответ API)."""
+    p = e.task.project
+    key = (p.owner_id if e.level == 2 else p.city.directorate_id, e.level)
+    if key not in cache:
+        cache[key] = [fio(u) for u in deciders(p, e.level)]
+    return cache[key]
+
+
 def can_act(user, e) -> bool:
     return perm.tier(user, e.task.project) >= e.level
 
@@ -52,10 +61,17 @@ def raise_question(task, user, question):
         raise PermissionDenied("Выносить вопросы могут участники проекта.")
     if not (question or "").strip():
         raise ValidationError({"question": "Опишите вопрос и какое решение нужно."})
-    if task.escalations.filter(status=Escalation.Status.OPEN, auto=False).exists():
-        raise ValidationError("По задаче уже есть открытый вопрос — поднимите его выше на доске тиров.")
-    e = Escalation.objects.create(task=task, level=2, question=question.strip(), raised_by=user)
-    log(task.project, user, "Вопрос вынесен на Tier 2", question.strip()[:200], task=task)
+    open_ = task.escalations.filter(status=Escalation.Status.OPEN).first()
+    if open_ and not open_.auto:
+        raise ValidationError(f"По задаче уже есть открытый вопрос (Tier {open_.level}) — он на доске тиров.")
+    if open_:  # просрочка уже в Tier 2 — вопрос дополняет её, а не создаёт вторую карточку
+        open_.auto, open_.raised_by = False, user
+        open_.question = f"{question.strip()}\n\n({open_.question})"
+        open_.save()
+        e = open_
+    else:
+        e = Escalation.objects.create(task=task, level=2, question=question.strip(), raised_by=user)
+    log(task.project, user, f"Вопрос вынесен на Tier {e.level}", question.strip()[:200], task=task)
     _announce(e, user, "новый вопрос")
     return e
 
@@ -106,16 +122,22 @@ def sync_overdue():
     с уведомлениями в момент просрочки — перенести в периодическую задачу.
     """
     today = timezone.localdate()
-    overdue = Task.objects.filter(
+    overdue = (Task.objects.filter(
         is_deleted=False, actual_finish__isnull=True, forecast_finish__lt=today,
         project__status__in=["active"],
     ).exclude(escalations__status=Escalation.Status.OPEN)
+        # по этой просрочке уже приняли решение — не возвращать, пока срок не сдвинут и не просрочен снова
+        .exclude(escalations__status=Escalation.Status.RESOLVED, escalations__resolved_at__date__gt=F("forecast_finish")))
+    per_owner = {}
     for t in overdue.select_related("project__owner", "project__city"):
-        e = Escalation.objects.create(
+        Escalation.objects.create(
             task=t, level=2, auto=True,
             question=f"Задача просрочена: срок по прогнозу {t.forecast_finish:%d.%m.%Y}.",
         )
-        notify(t.project.owner, f"Tier 2: просрочена задача «{t.name}» — «{t.project.name}»", t.project, t)
+        per_owner.setdefault(t.project.owner, []).append(t)
+    for owner, ts in per_owner.items():  # одно сводное уведомление, а не по штуке на задачу
+        names = ", ".join(f"«{t.name}»" for t in ts[:3]) + (f" и ещё {len(ts) - 3}" if len(ts) > 3 else "")
+        notify(owner, f"Tier 2: новых просроченных задач — {len(ts)}: {names}", ts[0].project if len(ts) == 1 else None)
     stale = Escalation.objects.filter(status=Escalation.Status.OPEN, auto=True).filter(
         Q(task__actual_finish__isnull=False) | Q(task__forecast_finish__gte=today) | Q(task__is_deleted=True))
     stale.update(status=Escalation.Status.RESOLVED, resolved_at=timezone.now(),

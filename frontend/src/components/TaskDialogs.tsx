@@ -190,19 +190,23 @@ function AddTaskForm({ projectId, phases, tasks, onDone }: { projectId: number; 
 
 function RaiseForm({ task, onDone }: { task: Task; onDone: () => void }) {
   const [q, setQ] = useState("");
+  const [busy, setBusy] = useState(false);
   return (
     <Stack>
       <Text size="sm">Вопрос попадёт на доску тиров к руководителю отдела развития (Tier 2). Если он не решит — поднимет выше.</Text>
       <Textarea label="Что мешает и какое решение нужно" autosize minRows={3} value={q} onChange={(e) => setQ(e.currentTarget.value)} />
       <Group justify="flex-end">
-        <Button disabled={!q.trim()} onClick={async () => {
+        <Button disabled={!q.trim()} loading={busy} onClick={async () => {
+          setBusy(true);
           try {
             await api.post("/escalations/raise/", { task: task.id, question: q });
-            notifyOk("Вопрос вынесен на Tier 2");
+            notifyOk("Вопрос вынесен на доску тиров");
             modals.closeAll();
             onDone();
           } catch (e) {
             notifyError(e);
+          } finally {
+            setBusy(false);
           }
         }}>Вынести</Button>
       </Group>

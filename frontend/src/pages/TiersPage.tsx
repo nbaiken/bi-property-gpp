@@ -28,11 +28,13 @@ const COLOR: Record<number, string> = { 2: "yellow", 3: "orange", 4: "red", 5: "
 
 function TextAction({ label, field, hint, path, ok, onDone }: { label: string; field: string; hint: string; path: string; ok: string; onDone: () => void }) {
   const [v, setV] = useState("");
+  const [busy, setBusy] = useState(false);
   return (
     <Stack>
       <Textarea label={hint} autosize minRows={3} value={v} onChange={(e) => setV(e.currentTarget.value)} data-autofocus />
       <Group justify="flex-end">
-        <Button disabled={!v.trim()} onClick={async () => {
+        <Button disabled={!v.trim()} loading={busy} onClick={async () => {
+          setBusy(true);
           try {
             await api.post(path, { [field]: v });
             notifyOk(ok);
@@ -40,6 +42,8 @@ function TextAction({ label, field, hint, path, ok, onDone }: { label: string; f
             onDone();
           } catch (e) {
             notifyError(e);
+          } finally {
+            setBusy(false);
           }
         }}>{label}</Button>
       </Group>
@@ -65,6 +69,14 @@ export default function TiersPage() {
   useEffect(() => {
     load();
   }, [load]);
+  // у кого есть свои вопросы — сразу показать только их
+  const [autoMine, setAutoMine] = useState(false);
+  useEffect(() => {
+    if (items && !autoMine) {
+      setAutoMine(true);
+      if (items.some((e) => e.can_act)) setMine(true);
+    }
+  }, [items, autoMine]);
 
   const list = useMemo(() => (items ?? []).filter((e) =>
     (!project || String(e.project) === project) && (!dir || String(e.directorate_id) === dir) &&
@@ -104,6 +116,9 @@ export default function TiersPage() {
             <Text size="xs" c={days >= 7 ? "red" : "dimmed"} mt={6}>
               вынес: {e.raised_by_name ?? "—"} · на этом уровне {days} дн
             </Text>
+            {!e.can_act && (
+              <Text size="xs" c="dimmed" mt={4}>решает: {e.deciders.join(", ") || "не назначен"}</Text>
+            )}
             {e.can_act && (
               <Group gap={4} mt="xs">
                 <Button size="xs" color="teal" onClick={() => act(e, "resolve")}>Решить</Button>

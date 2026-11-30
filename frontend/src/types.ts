@@ -160,6 +160,7 @@ export interface Escalation {
   overdue_days: number;
   milestone_code: string | null;
   can_act: boolean;
+  deciders: string[];
 }
 
 export type Health = "ok" | "late" | "over" | "paused" | "draft";

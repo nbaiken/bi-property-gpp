@@ -18,6 +18,7 @@ import { api } from "../api";
 import { fmtDate, fmtDateTime } from "../lib";
 import type { Task } from "../types";
 import { DelayBadge, notifyError, notifyOk } from "./common";
+import { openRaise } from "./TaskDialogs";
 
 interface FileRow { id: number; name: string; size: number; uploaded_by_name: string | null; created_at: string }
 interface CommentRow { id: number; text: string; author_name: string | null; created_at: string }
@@ -98,6 +99,14 @@ export function TaskDrawer({ task, onClose, onChanged }: { task: Task | null; on
             <Kv k="Исполнитель" v={task.assignee_name ?? "не назначен"} />
             <Kv k="Функция" v={task.function_name ?? "—"} />
           </SimpleGrid>
+
+          {!task.done && (
+            <Group>
+              {task.escalation_level
+                ? <Badge color="orange" variant="filled">Вопрос на доске тиров: Tier {task.escalation_level}</Badge>
+                : <Button size="xs" variant="light" color="orange" onClick={() => openRaise(task, () => onChanged?.())}>Вынести вопрос на уровень выше…</Button>}
+            </Group>
+          )}
 
           <Divider label="Файлы" labelPosition="left" />
           <Group>

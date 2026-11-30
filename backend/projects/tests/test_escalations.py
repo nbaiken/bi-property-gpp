@@ -53,6 +53,24 @@ class TierTests(TestCase):
         self.assertEqual((e.level, e.status), (5, "resolved"))
         self.assertTrue(self.t.comments.filter(text__contains="Согласовано").exists())
 
+    def test_question_on_overdue_task_merges_into_auto_card(self):
+        self.t.forecast_finish = timezone.localdate() - timedelta(days=3)
+        self.t.save()
+        escalations.sync_overdue()
+        e = escalations.raise_question(self.t, self.manager, "Нет ТУ от сетей")
+        self.assertEqual(Escalation.objects.filter(task=self.t, status="open").count(), 1)
+        self.assertFalse(e.auto)
+        self.assertIn("Нет ТУ", e.question)
+
+    def test_resolved_overdue_does_not_come_back(self):
+        self.t.forecast_finish = timezone.localdate() - timedelta(days=3)
+        self.t.save()
+        escalations.sync_overdue()
+        e = Escalation.objects.get(task=self.t)
+        escalations.resolve(e, self.owner, "Ждём ТУ, срок держим")
+        escalations.sync_overdue()
+        self.assertFalse(Escalation.objects.filter(task=self.t, status="open").exists())
+
     def test_auto_overdue_opens_and_closes(self):
         self.t.forecast_finish = timezone.localdate() - timedelta(days=3)
         self.t.save()
