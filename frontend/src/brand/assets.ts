@@ -1,7 +1,7 @@
-// Brand assets re-exported from the design-system package so app code imports
-// from one place. New assets ship with the package — bump and `npm update`.
-import logoColor from "@bi-education/design-system/assets/logos/bi-education-color.png";
-import logoWhite from "@bi-education/design-system/assets/logos/bi-education-white.png";
-import logoMark from "@bi-education/design-system/assets/logos/bi-mark.png";
+// Лого BI Property (BI Property-01.png, 5234×1650 с большими полями).
+import logo from "./logo.png";
 
-export { logoColor, logoWhite, logoMark };
+export const logoColor = logo;
+
+// Видимая часть лого внутри файла (доли ширины/высоты) — чтобы обрезать поля.
+export const LOGO_CROP = { left: 0.045, top: 0.31, width: 0.905, height: 0.52 };

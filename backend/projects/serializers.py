@@ -173,11 +173,13 @@ class TaskSerializer(serializers.ModelSerializer):
     delay_days = serializers.IntegerField(read_only=True)
     preds = TaskLinkSerializer(source="pred_links", many=True, read_only=True)
     project_name = serializers.CharField(source="project.name", read_only=True)
+    phase_name = serializers.CharField(source="phase.name", read_only=True)
+    phase_group = serializers.SerializerMethodField()
 
     class Meta:
         model = Task
         fields = [
-            "id", "project", "project_name", "phase", "code", "name", "order", "duration",
+            "id", "project", "project_name", "phase", "phase_name", "phase_group", "code", "name", "order", "duration",
             "function", "function_name", "milestone", "milestone_code", "milestone_name",
             "assignee", "assignee_name", "assignee_note",
             "base_start", "base_finish", "forecast_start", "forecast_finish", "actual_finish",
@@ -187,6 +189,9 @@ class TaskSerializer(serializers.ModelSerializer):
 
     def get_assignee_name(self, t):
         return user_name(t.assignee)
+
+    def get_phase_group(self, t):
+        return t.phase.group or t.phase.name
 
 
 class PhaseSerializer(serializers.ModelSerializer):

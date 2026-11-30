@@ -3,25 +3,35 @@ import {
   Button,
   Card,
   Center,
-  Image,
+  Group,
   PasswordInput,
   Stack,
+  Text,
   TextInput,
   Title,
-  useComputedColorScheme,
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { notifications } from "@mantine/notifications";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
-import { logoColor, logoWhite } from "../brand/assets";
+import { Logo } from "../brand/Logo";
+
+// Демо-учётки по ролям (manage.py seed). Пароль — DEMO_PASSWORD из .env.
+const DEMO = [
+  ["director", "Директор по развитию"],
+  ["head.north", "Руководитель развития"],
+  ["manager", "Менеджер"],
+  ["lawyer", "Юрист"],
+  ["north", "Директор Север"],
+  ["ceo", "CEO"],
+  ["admin", "Админ"],
+];
 
 export default function LoginPage() {
   const { user, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [submitting, setSubmitting] = useState(false);
-  const computedColorScheme = useComputedColorScheme("light");
 
   const form = useForm({
     initialValues: { email: "", password: "" },
@@ -57,17 +67,12 @@ export default function LoginPage() {
 
   return (
     <Center h="100vh" px="md">
-      <Card withBorder shadow="sm" padding="xl" radius="md" w={380}>
-        <Image
-          src={computedColorScheme === "dark" ? logoWhite : logoColor}
-          alt="BI Education"
-          h={40}
-          w="auto"
-          fit="contain"
-          mb="lg"
-        />
+      <Card withBorder shadow="sm" padding="xl" radius="md" w={420}>
+        <Center mb="lg">
+          <Logo h={34} />
+        </Center>
         <Title order={4} ta="center" mb="lg">
-          Вход в систему
+          Управление проектами развития
         </Title>
         <form onSubmit={handleSubmit}>
           <Stack>
@@ -87,6 +92,21 @@ export default function LoginPage() {
             </Button>
           </Stack>
         </form>
+        <Text size="xs" c="dimmed" mt="lg" mb={6}>
+          Демо-доступ (пароль из .env):
+        </Text>
+        <Group gap={6}>
+          {DEMO.map(([login, label]) => (
+            <Button
+              key={login}
+              size="compact-xs"
+              variant="light"
+              onClick={() => form.setFieldValue("email", `${login}@bi-property.local`)}
+            >
+              {label}
+            </Button>
+          ))}
+        </Group>
       </Card>
     </Center>
   );

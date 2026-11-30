@@ -1,156 +1,144 @@
-# Шаблон проекта: Django + React + Postgres
+# BI Property — управление проектами развития (ГПП / ГПР)
 
-## О проекте
+Рабочий инструмент отдела развития: проекты ведутся по шаблонам графиков
+(Продажа, CI, Asset), сроки считаются автоматически от даты старта по рабочим
+дням, руководство видит портфель на дашборде и при необходимости раскрывает
+детали до задачи.
 
-Это **шаблон-заготовка (boilerplate)** для веб-приложений на стеке
-Django + React + Postgres — не готовый продукт, а стартовая точка, чтобы не
-настраивать одно и то же с нуля в каждом новом проекте.
+Стек: Django 5 + DRF, React 19 + Mantine, PostgreSQL, S3 (локально — RustFS),
+вход по email/паролю или через Keycloak.
 
-**Цель** — дать команде готовый каркас с уже решёнными «скучными» задачами:
-аутентификация, разделение прав (обычный пользователь / админ), связка
-фронтенд–бэкенд–БД и контейнеризация. Разработчик клонирует репозиторий,
-поднимает `docker compose up` и сразу начинает писать бизнес-логику, а не
-возится с настройкой авторизации и окружения.
+## Быстрый старт (демо)
 
-Стартовый монорепозиторий:
-
-- `backend/` — API на Django + Django REST Framework с JWT-аутентификацией
-- `frontend/` — React + TypeScript (Vite), UI на Mantine, защищённые маршруты
-- `docker-compose.yml` — запускает бэкенд, фронтенд и базу данных Postgres
-
-Доступ к приложению закрыт авторизацией: access-токен (JWT) возвращается в теле
-ответа, а refresh-токен хранится в httpOnly-cookie. Описание эндпоинтов и того,
-как создать первого администратора, см. в разделе
-[Аутентификация](#аутентификация).
-
-## Быстрый старт
+Нужен только Docker Desktop.
 
 ```bash
 cp .env.example .env
-docker compose up --build
+docker compose up -d --build
 ```
 
-Сервисы:
+При первом старте бэкенд сам: применяет миграции, заполняет справочники и
+производственный календарь РК, создаёт bucket, админа, демо-пользователей и
+импортирует 32 проекта из исходного дашборда (`DEMO_IMPORT=1`).
 
-| Сервис      | URL                                  |
-| ----------- | ------------------------------------ |
-| Фронтенд    | http://localhost:3000                |
-| API бэкенда | http://localhost:8000                |
-| Проверка API | http://localhost:8000/api/health/   |
-| Postgres    | localhost:5432                       |
+| Что | Адрес |
+| --- | --- |
+| Приложение | http://localhost:3100 |
+| API | http://localhost:8100/api/ |
+| Консоль S3 (RustFS) | http://localhost:9101 |
+| Postgres | localhost:5433 |
 
-Фронтенд (`frontend/`) проксирует запросы `/api/*` на бэкенд Django, поэтому
-главная страница обращается к `/api/health/` и показывает, доступен ли бэкенд.
+Порты смещены с 3000/8000/5432/9000, чтобы не конфликтовать с другими
+стеками; меняются в `.env`.
 
-Остановить стек: `docker compose down` (данные сохраняются в томе `pgdata`).
+### Демо-учётки
 
-## Аутентификация
+Пароль — `DEMO_PASSWORD` из `.env` (по умолчанию `demo-pass-2026`), админ —
+`ADMIN_EMAIL` / `ADMIN_PASSWORD`. На странице входа есть кнопки быстрого
+выбора.
 
-Вход выполняется по **email + паролю**. Бэкенд выдаёт короткоживущий
-**access-токен** (JWT, возвращается в JSON-теле и хранится в памяти фронтенда) и
-долгоживущий **refresh-токен** (JWT, хранится в httpOnly `Secure`-cookie).
-Refresh-токены ротируются при использовании и попадают в чёрный список при выходе.
+| Email | Роль |
+| --- | --- |
+| director@bi-property.local | Директор по развитию — всё по всем проектам |
+| north@ / south@bi-property.local | Директор управления Север / Юг — просмотр |
+| head.north@ / head.south@bi-property.local | Руководитель отдела развития — владелец проектов |
+| manager@bi-property.local | Менеджер по развитию — ведёт 5 проектов |
+| lawyer@ / tech@ / assets@bi-property.local | Исполнители: юрист, ГИП, корп. активы |
+| ceo@bi-property.local | CEO — просмотр |
+| admin@bi-property.local | Администратор — шаблоны, справочники, пользователи |
 
-| Метод  | Эндпоинт             | Авторизация | Назначение                               |
-| ------ | -------------------- | ----------- | ---------------------------------------- |
-| POST   | `/api/auth/login/`   | публичный   | email + пароль → access (+ refresh-cookie) |
-| POST   | `/api/auth/refresh/` | cookie      | новый access-токен; ротирует refresh-cookie |
-| POST   | `/api/auth/logout/`  | cookie      | заносит refresh-токен в чёрный список, очищает cookie |
-| GET    | `/api/auth/me/`      | bearer      | текущий пользователь                     |
-| —      | `/api/users/`        | админ       | CRUD управления пользователями (только `is_staff`) |
-| GET    | `/api/health/`       | публичный   | проверка соединения                      |
+## Как устроено
 
-Страницы фронтенда: `/login`, дашборд на `/` (требует авторизации) и `/users`
-(только для админов). Выход — в меню пользователя в шапке.
+**Шаблоны.** У типа проекта есть шаблоны: фазы → задачи с длительностью в
+рабочих днях, функцией-ответственным, вехой (КТ1–КТ9) и связями:
+«после окончания» (со сдвигом; минус — нахлёст) или «параллельно от начала».
+Новый проект копирует шаблон — правка шаблона идущие проекты не меняет.
+Стартовые шаблоны — черновики, собранные по типичному проекту из данных;
+длительности и связи нужно проверить в админке.
 
-### Создание первого администратора
+**Даты задачи.** План (утверждённый), прогноз, факт. Отставание = прогноз
+(или факт) − план. Сдвиг прогноза каскадом переносит последующие задачи
+только позже и только если они не успевают; перед сохранением видно, как
+сдвиг влияет на вехи.
 
-```bash
-docker compose exec backend python manage.py create_admin \
-  --email admin@example.com --password '<password>'
-```
+**Жизненный цикл.** Черновик (план правится свободно) → «Утвердить график»
+(план фиксируется, версия 1) → В работе ⇄ Приостановлен → Завершён → Архив.
 
-Команда идемпотентна и также читает `ADMIN_EMAIL` / `ADMIN_PASSWORD` из
-окружения (см. `.env.example`). Встроенная команда Django `createsuperuser`
-тоже остаётся доступной.
+**Права** (проверяются на сервере, `backend/projects/permissions.py`):
 
-## Продакшн
+| | Директор по развитию | Владелец (рук. отдела) | Менеджер проекта | Исполнитель задачи | CEO, дир. управлений |
+|---|---|---|---|---|---|
+| Создать проект | ✓ | ✓ | ✓ (черновик) | — | — |
+| Утвердить график, менять план после утверждения (с причиной) | ✓ | ✓ свои | — | — | — |
+| Прогноз, исполнители, свои задачи, паспорт, файлы | ✓ | ✓ | ✓ | только свои задачи | — |
+| Закрыть задачу (факт = сегодня) | ✓ | ✓ | ✓ | ✓ свою | — |
+| Факт задним числом, снять отметку | ✓ | ✓ свои | — | — | — |
+| Приостановить / завершить | ✓ | ✓ свои | — | — | — |
+| Архив, передать проект другому владельцу | ✓ | — | — | — | — |
 
-`docker-compose.prod.yml` запускает стек так, как вы развернули бы его в бою —
-без bind-монтирования исходников, код запечён в образы:
+Все видят все проекты. Справочники, шаблоны, календарь и пользователи —
+администратор (`is_staff`).
 
-- **backend** — `gunicorn` (не `runserver`), при старте выполняет `migrate` +
-  `collectstatic`, `DEBUG=False`. Собственная статика Django (admin) раздаётся
-  через WhiteNoise.
-- **frontend** — многоэтапная сборка (`frontend/Dockerfile.prod`): `npm run build`,
-  затем статический бандл раздаётся через **nginx**, который также проксирует
-  `/api/`, `/admin/` и `/static/` на бэкенд.
-- **db** — Postgres, не доступен с хоста.
+**Уведомления** (колокольчик): владельцу — закрытие вехи, изменение плана,
+сдвиг вех, комментарии; исполнителю — назначение задачи.
 
-```bash
-cp .env.example .env   # задайте реальный SECRET_KEY, DEBUG=False, ALLOWED_HOSTS, надёжный POSTGRES_PASSWORD
-docker compose -f docker-compose.prod.yml up --build -d
-```
-
-После этого всё приложение раздаётся с **http://localhost** (порт 80). Перед
-запуском в бой убедитесь, что в `.env` указаны уникальный `SECRET_KEY`,
-`DEBUG=False` и ваш реальный домен в `ALLOWED_HOSTS`.
-
-## Структура проекта
+## Структура
 
 ```
 backend/
-  config/        Проект Django (настройки, urls, wsgi/asgi)
-  api/           Приложение: health, auth (JWT), управление пользователями
-    auth.py        JWT-сериализатор на основе email
-    serializers.py сериализаторы пользователей
-    views.py       эндпоинты auth + пользователей
-    management/commands/create_admin.py
-  requirements.txt
-frontend/
-  src/
-    api.ts       API-клиент (работа с токенами, авто-обновление)
-    App.tsx      авторизованный layout (шапка, навигация, выход)
-    auth/        AuthContext + защита маршрутов (RequireAuth/RequireAdmin)
-    pages/       LoginPage, DashboardPage, UsersPage
-  vite.config.ts
-docker-compose.yml
-.env.example
+  api/                 вход (JWT или Keycloak), пользователи
+    keycloak.py          проверка токенов Keycloak (AUTH_MODE=keycloak)
+  projects/            справочники, шаблоны, проекты
+    models.py            модель данных
+    scheduling.py        расчёт по рабочим дням, каскад (tests/test_scheduling.py)
+    services.py          операции: создание из шаблона, закрытие, сдвиги, план
+    permissions.py       права по ролям
+    summary.py           сводки для дашборда и загрузки исполнителей
+    management/commands/ seed, import_portfolio, ensure_bucket
+    fixtures/            данные исходного дашборда и фото площадок
+frontend/src/
+  pages/               Дашборд, Рабочее место, Мои задачи, Реестр, Мастер,
+                       Карточка проекта, Уведомления, admin/*
+  components/          Gantt, TaskTable (ГПР), диалоги задач, справочники
+  theme.ts             цвета и шрифт по брендбуку BI Group
+keycloak/              realm для локальной проверки входа
+docker-compose.yml     разработка / демо
+docker-compose.prod.yml  боевой запуск (gunicorn + nginx)
 ```
 
-## Частые задачи
+## Keycloak
 
-Запуск management-команд Django внутри контейнера:
+Пока вход по email и паролю (`AUTH_MODE=local`). Когда дадут доступ:
+
+1. В Keycloak: публичный клиент (PKCE S256) с redirect URI приложения,
+   realm-роли с кодами `dev_director`, `dev_head`, `dev_manager`,
+   `region_director`, `ceo`, `executor`, `admin` (последняя даёт права
+   администратора).
+2. В `.env`: `AUTH_MODE=keycloak`, `KEYCLOAK_URL` (адрес для бэкенда),
+   `KEYCLOAK_PUBLIC_URL` (адрес для браузера), `KEYCLOAK_REALM`,
+   `KEYCLOAK_CLIENT_ID`. Перезапустить бэкенд.
+
+Пользователь создаётся при первом входе по email, роль берётся из realm-ролей.
+Локальная проверка: `docker compose --profile keycloak up -d keycloak`
+(http://localhost:8180, пользователи `kc.director`, `kc.manager`, `kc.admin`,
+пароль `demo-pass-2026`).
+
+## Бой
 
 ```bash
-docker compose exec backend python manage.py createsuperuser
+cp .env.example .env   # SECRET_KEY, DEBUG=False, ALLOWED_HOSTS, пароли, S3, DEMO_IMPORT=0
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+Приложение на порту 80 (`HTTP_PORT`). Файлы — во внешний S3: укажите
+`S3_ENDPOINT_URL` (пусто для AWS), `S3_BUCKET`, ключи.
+
+## Частые команды
+
+```bash
+docker compose exec backend python manage.py test projects     # тесты расчёта сроков
 docker compose exec backend python manage.py makemigrations
-docker compose exec backend python manage.py migrate
-```
-
-Добавить зависимость фронтенда:
-
-```bash
-docker compose exec frontend npm install <package>
-```
-
-## Локальная разработка без Docker
-
-Бэкенд:
-
-```bash
-cd backend
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-# укажите POSTGRES_HOST на работающий Postgres (например, localhost)
-python manage.py migrate
-python manage.py runserver
-```
-
-Фронтенд:
-
-```bash
-cd frontend
-npm install
-npm run dev
+docker compose logs backend
+docker compose down            # остановить (данные сохраняются)
+docker compose down -v         # остановить и стереть данные демо
 ```

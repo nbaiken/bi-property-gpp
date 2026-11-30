@@ -5,6 +5,7 @@ import {
   Button,
   Group,
   PasswordInput,
+  Select,
   Stack,
   Switch,
   Table,
@@ -24,6 +25,11 @@ import {
   type UserInput,
 } from "../api";
 import { useAuth } from "../auth/AuthContext";
+import { ROLE } from "../lib";
+import type { Named } from "../types";
+import { api } from "../api";
+
+const ROLE_OPTIONS = Object.entries(ROLE).map(([value, label]) => ({ value, label }));
 
 function notifyError(err: unknown, title: string) {
   notifications.show({
@@ -36,9 +42,13 @@ function notifyError(err: unknown, title: string) {
 function UserForm({
   user,
   onDone,
+  fns,
+  dirs,
 }: {
   user?: User;
   onDone: (saved: User) => void;
+  fns: Named[];
+  dirs: Named[];
 }) {
   const editing = Boolean(user);
   const [submitting, setSubmitting] = useState(false);
@@ -50,6 +60,9 @@ function UserForm({
       is_staff: user?.is_staff ?? false,
       is_active: user?.is_active ?? true,
       password: "",
+      role: (user?.role ?? "executor") as UserInput["role"],
+      function: (user?.function as number | null) ?? null, // в админ-API функция — id
+      directorate: user?.directorate ?? null,
     },
     validate: {
       email: (v) => (/^\S+@\S+$/.test(v ?? "") ? null : "Некорректный email"),
@@ -88,8 +101,23 @@ function UserForm({
           label={editing ? "Новый пароль (необязательно)" : "Пароль"}
           {...form.getInputProps("password")}
         />
+        <Select label="Роль" data={ROLE_OPTIONS} {...form.getInputProps("role")} />
+        <Select
+          label="Функция (для назначения задач)"
+          clearable
+          data={fns.map((f) => ({ value: String(f.id), label: f.name }))}
+          value={form.values.function ? String(form.values.function) : null}
+          onChange={(v) => form.setFieldValue("function", v ? Number(v) : null)}
+        />
+        <Select
+          label="Управление (для директора управления)"
+          clearable
+          data={dirs.map((d) => ({ value: String(d.id), label: d.name }))}
+          value={form.values.directorate ? String(form.values.directorate) : null}
+          onChange={(v) => form.setFieldValue("directorate", v ? Number(v) : null)}
+        />
         <Switch
-          label="Администратор"
+          label="Администратор (настройки системы)"
           {...form.getInputProps("is_staff", { type: "checkbox" })}
         />
         <Switch
@@ -108,6 +136,12 @@ export default function UsersPage() {
   const { user: me } = useAuth();
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fns, setFns] = useState<Named[]>([]);
+  const [dirs, setDirs] = useState<Named[]>([]);
+  useEffect(() => {
+    api.get<Named[]>("/functions/").then(setFns).catch(() => {});
+    api.get<Named[]>("/directorates/").then(setDirs).catch(() => {});
+  }, []);
 
   const reload = () => {
     setLoading(true);
@@ -124,6 +158,8 @@ export default function UsersPage() {
       title: user ? "Редактировать пользователя" : "Новый пользователь",
       children: (
         <UserForm
+          fns={fns}
+          dirs={dirs}
           user={user}
           onDone={() => {
             modals.closeAll();
@@ -174,6 +210,7 @@ export default function UsersPage() {
             <Table.Th>Email</Table.Th>
             <Table.Th>Имя</Table.Th>
             <Table.Th>Роль</Table.Th>
+            <Table.Th>Функция</Table.Th>
             <Table.Th>Статус</Table.Th>
             <Table.Th />
           </Table.Tr>
@@ -184,10 +221,16 @@ export default function UsersPage() {
               <Table.Td>{u.email}</Table.Td>
               <Table.Td>{`${u.first_name} ${u.last_name}`.trim() || "—"}</Table.Td>
               <Table.Td>
-                <Badge variant="light" color={u.is_staff ? "indigo" : "gray"}>
-                  {u.is_staff ? "Админ" : "Пользователь"}
+                <Badge variant="light" color="indigo">
+                  {ROLE[u.role ?? "executor"]}
                 </Badge>
+                {u.is_staff && (
+                  <Badge variant="light" color="royal" ml={4}>
+                    Админ
+                  </Badge>
+                )}
               </Table.Td>
+              <Table.Td>{fns.find((f) => f.id === u.function)?.name ?? "—"}</Table.Td>
               <Table.Td>
                 <Badge variant="light" color={u.is_active ? "teal" : "red"}>
                   {u.is_active ? "Активен" : "Отключён"}
@@ -224,7 +267,7 @@ export default function UsersPage() {
           ))}
           {!loading && users.length === 0 && (
             <Table.Tr>
-              <Table.Td colSpan={5}>
+              <Table.Td colSpan={6}>
                 <Text c="dimmed" ta="center">
                   Нет пользователей
                 </Text>

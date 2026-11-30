@@ -1,0 +1,33 @@
+body {
+  background: #f5f6fa;
+}
+
+/* Таблицы с датами — цифры одной ширины */
+.num,
+.mantine-Table-td {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap; /* даты не переносим; длинные названия задач переносятся явно */
+}
+
+.row-late td {
+  background: #fff5f5;
+}
+.row-done td {
+  background: #f3fbf6;
+  color: var(--mantine-color-dimmed);
+}
+.row-phase td {
+  background: #eef0fa;
+  font-weight: 600;
+  cursor: pointer;
+}
+.row-deleted td {
+  text-decoration: line-through;
+  color: var(--mantine-color-dimmed);
+}
+.clickable {
+  cursor: pointer;
+}
+.gantt text {
+  font-family: Montserrat, sans-serif;
+}

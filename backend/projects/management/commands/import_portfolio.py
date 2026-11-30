@@ -46,6 +46,23 @@ def d(s):
     return date.fromisoformat(s) if s else None
 
 
+def demo_assign():
+    """Демо-учёткам — проекты и задачи, только там, где исполнитель не указан."""
+    by_email = {u.email: u for u in User.objects.filter(email__endswith="@bi-property.local")}
+    manager = by_email.get("manager@bi-property.local")
+    if not manager:
+        return
+    projects = list(Project.objects.filter(imported=True, status=Project.Status.ACTIVE).order_by("id")[:5])
+    for p in projects:
+        p.managers.add(manager)
+    for email, fn in (("lawyer@bi-property.local", "Юрист"), ("tech@bi-property.local", "ГИП"),
+                      ("assets@bi-property.local", "Специалист ОКА"),
+                      ("manager@bi-property.local", "Менеджер по развитию")):
+        if email in by_email:
+            Task.objects.filter(project__in=projects, function__name=fn, assignee__isnull=True,
+                                actual_finish__isnull=True).update(assignee=by_email[email])
+
+
 class Command(BaseCommand):
     help = "Импорт проектов из исходного дашборда и черновые шаблоны."
 
@@ -82,6 +99,7 @@ class Command(BaseCommand):
             self._project(pr, city, owner, phases_by[pr["id"]], tasks_by[pr["id"]])
         for tname, rows in self.samples.items():
             self._template(ProjectType.objects.get(name=tname), rows)
+        demo_assign()
         self.stdout.write(self.style.SUCCESS(f"Импортировано проектов: {len(data['projects'])}"))
 
     # --- люди --------------------------------------------------------------------
