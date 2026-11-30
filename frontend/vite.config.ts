@@ -7,6 +7,8 @@ export default defineConfig({
   server: {
     host: true,
     port: 3000,
+    // временная публичная ссылка через Cloudflare Tunnel (README → «Временная ссылка»)
+    allowedHosts: [".trycloudflare.com"],
     // Proxy API calls to the Django backend (service name "backend" in compose).
     proxy: {
       "/api": {

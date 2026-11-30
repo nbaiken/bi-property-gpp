@@ -26,6 +26,8 @@ const DEMO = [
   ["ceo", "CEO"],
   ["admin", "Админ"],
 ];
+// Подсказки с демо-учётками — только на локальной машине, не по публичной ссылке.
+const SHOW_DEMO = ["localhost", "127.0.0.1"].includes(window.location.hostname);
 
 export default function LoginPage() {
   const { user, login } = useAuth();
@@ -92,6 +94,7 @@ export default function LoginPage() {
             </Button>
           </Stack>
         </form>
+        {SHOW_DEMO && (<>
         <Text size="xs" c="dimmed" mt="lg" mb={6}>
           Демо-доступ (пароль из .env):
         </Text>
@@ -107,6 +110,7 @@ export default function LoginPage() {
             </Button>
           ))}
         </Group>
+        </>)}
       </Card>
     </Center>
   );
