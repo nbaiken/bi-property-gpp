@@ -72,3 +72,13 @@ export function PersonSelect({
     />
   );
 }
+
+/** Горизонтальная прокрутка с всегда видимой полосой (Mantine прячет её до наведения). */
+// tall — для длинных таблиц: высота по экрану, чтобы полоса прокрутки была видна (шапка таблицы залипает)
+export function HScroll({ minWidth, tall, children }: { minWidth: number; tall?: boolean; children: React.ReactNode }) {
+  return (
+    <div className={tall ? "hscroll hscroll-tall" : "hscroll"}>
+      <div style={{ minWidth }}>{children}</div>
+    </div>
+  );
+}

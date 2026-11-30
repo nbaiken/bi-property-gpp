@@ -3,7 +3,7 @@ import { Button, Card, Group, Loader, Stack, Switch, Table, TextInput, Title } f
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth/AuthContext";
-import { HealthBadge, notifyError } from "../components/common";
+import { HealthBadge, notifyError, HScroll } from "../components/common";
 import { fmtDate, STAGE, STATUS, WORKS_ON_PROJECTS } from "../lib";
 import type { ProjectRow } from "../types";
 
@@ -31,8 +31,8 @@ export default function ProjectsPage() {
         <Switch label="Показать архив" checked={archived} onChange={(e) => setArchived(e.currentTarget.checked)} />
       </Group>
       <Card>
-        <Table.ScrollContainer minWidth={1000}>
-          <Table highlightOnHover fz="sm">
+        <HScroll minWidth={1000} tall>
+          <Table stickyHeader highlightOnHover fz="sm">
             <Table.Thead>
               <Table.Tr>
                 <Table.Th>Проект</Table.Th>
@@ -64,7 +64,7 @@ export default function ProjectsPage() {
               ))}
             </Table.Tbody>
           </Table>
-        </Table.ScrollContainer>
+        </HScroll>
       </Card>
     </Stack>
   );

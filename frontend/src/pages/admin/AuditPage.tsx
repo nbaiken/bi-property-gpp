@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Anchor, Card, Loader, Stack, Table, TextInput, Title } from "@mantine/core";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api";
-import { notifyError } from "../../components/common";
+import { notifyError, HScroll } from "../../components/common";
 import { fmtDateTime } from "../../lib";
 import type { Change } from "../../types";
 
@@ -18,7 +18,7 @@ export default function AuditPage() {
       <Title order={2}>Журнал действий</Title>
       <TextInput placeholder="Поиск по журналу" value={q} onChange={(e) => setQ(e.currentTarget.value)} w={340} />
       <Card>
-        <Table.ScrollContainer minWidth={900}>
+        <HScroll minWidth={900}>
           <Table fz="sm">
             <Table.Thead>
               <Table.Tr><Table.Th>Когда</Table.Th><Table.Th>Кто</Table.Th><Table.Th>Проект</Table.Th><Table.Th>Действие</Table.Th><Table.Th>Детали</Table.Th><Table.Th>Причина</Table.Th></Table.Tr>
@@ -36,7 +36,7 @@ export default function AuditPage() {
               ))}
             </Table.Tbody>
           </Table>
-        </Table.ScrollContainer>
+        </HScroll>
       </Card>
     </Stack>
   );

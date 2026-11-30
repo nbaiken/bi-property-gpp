@@ -224,7 +224,8 @@ def complete(task, user, on: date | None = None):
     if on < today and not perm.can_manage(user, project):
         raise PermissionDenied("Факт задним числом ставит владелец проекта или директор.")
     task.actual_finish, task.in_progress = on, False
-    task.save(update_fields=["actual_finish", "in_progress"])
+    task.actual_start = task.actual_start or min(on, task.forecast_start or on)
+    task.save(update_fields=["actual_finish", "in_progress", "actual_start"])
     log(project, user, "Задача выполнена", f"факт {_d(on)}", task=task)
     if task.milestone_id:
         notify(project.owner, f"«{project.name}»: веха {task.milestone.code} «{task.milestone.name}» закрыта", project, task, actor=user)
@@ -233,6 +234,27 @@ def complete(task, user, on: date | None = None):
             project.save(update_fields=["stage"])
             log(project, user, "Стадия: Строительство", "автоматически по КТ8")
     return _apply_cascade(project, user, task, dry_run=False)
+
+
+def start(task, user):
+    """Взять задачу в работу: факт начала = сегодня."""
+    if not perm.can_work_task(user, task):
+        raise PermissionDenied("Брать в работу можно только свои задачи.")
+    if task.done or task.project.status == Project.Status.DRAFT:
+        raise ValidationError("Задачу нельзя взять в работу.")
+    task.in_progress = True
+    task.actual_start = task.actual_start or timezone.localdate()
+    task.save(update_fields=["in_progress", "actual_start"])
+    log(task.project, user, "Задача в работе", f"начата {_d(task.actual_start)}", task=task)
+
+
+def stop(task, user):
+    """Вернуть задачу из работы в план."""
+    if not perm.can_work_task(user, task):
+        raise PermissionDenied("Недостаточно прав.")
+    task.in_progress = False
+    task.save(update_fields=["in_progress"])
+    log(task.project, user, "Задача возвращена в план", task=task)
 
 
 @transaction.atomic

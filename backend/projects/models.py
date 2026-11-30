@@ -8,6 +8,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models.signals import post_save
 from django.dispatch import receiver
+from django.utils import timezone
 
 User = settings.AUTH_USER_MODEL
 
@@ -281,6 +282,7 @@ class Task(models.Model):
     base_finish = models.DateField(null=True, blank=True)
     forecast_start = models.DateField(null=True, blank=True)
     forecast_finish = models.DateField(null=True, blank=True)
+    actual_start = models.DateField(null=True, blank=True)
     actual_finish = models.DateField(null=True, blank=True)
     in_progress = models.BooleanField(default=False)
     is_custom = models.BooleanField(default=False, help_text="Добавлена вне шаблона.")
@@ -295,6 +297,24 @@ class Task(models.Model):
     @property
     def done(self):
         return self.actual_finish is not None
+
+    @property
+    def state(self):
+        """done | in_progress | should_start (срок начала прошёл) | planned."""
+        if self.actual_finish:
+            return "done"
+        if self.in_progress:
+            return "in_progress"
+        if self.forecast_start and self.forecast_start <= timezone.localdate():
+            return "should_start"
+        return "planned"
+
+    @property
+    def overdue_days(self):
+        """На сколько дней просрочен прогноз окончания (0 — не просрочен)."""
+        if self.actual_finish or not self.forecast_finish:
+            return 0
+        return max(0, (timezone.localdate() - self.forecast_finish).days)
 
     @property
     def delay_days(self):

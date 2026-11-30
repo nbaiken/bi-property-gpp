@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Button, Card, Grid, Group, Loader, Stack, Table, Text, Title } from "@mantine/core";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
-import { DelayBadge, HealthBadge, notifyError } from "../components/common";
+import { DelayBadge, HealthBadge, notifyError, HScroll } from "../components/common";
 import { fmtDate, STATUS } from "../lib";
 import type { ProjectRow, Task } from "../types";
 
@@ -53,7 +53,7 @@ export default function WorkspacePage() {
       </Group>
       <Card>
         <Title order={5} mb="xs">Мои проекты (владелец или менеджер): {w.projects.length}</Title>
-        <Table.ScrollContainer minWidth={800}>
+        <HScroll minWidth={800}>
           <Table highlightOnHover fz="sm">
             <Table.Thead>
               <Table.Tr>
@@ -80,7 +80,7 @@ export default function WorkspacePage() {
               ))}
             </Table.Tbody>
           </Table>
-        </Table.ScrollContainer>
+        </HScroll>
         {!w.projects.length && <Text c="dimmed" size="sm">Вы пока не ведёте проектов.</Text>}
       </Card>
       <Grid>

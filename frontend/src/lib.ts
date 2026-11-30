@@ -1,7 +1,7 @@
 import dayjs from "dayjs";
 import "dayjs/locale/ru";
 import type { Role } from "./api";
-import type { Health } from "./types";
+import type { Health, TaskState } from "./types";
 
 dayjs.locale("ru");
 
@@ -42,3 +42,20 @@ export const ROLE: Record<Role, string> = {
 
 /** Роли, которые ведут проекты (рабочее место, создание). */
 export const WORKS_ON_PROJECTS = new Set<string>(["dev_director", "dev_head", "dev_manager"]);
+
+export const TASK_STATE: Record<TaskState, { label: string; color: string }> = {
+  planned: { label: "Запланирована", color: "gray" },
+  should_start: { label: "Пора начать", color: "orange" },
+  in_progress: { label: "В работе", color: "royal" },
+  done: { label: "Выполнена", color: "teal" },
+};
+
+/** «через 5 дн» / «сегодня» / «просрочено на 3 дн». */
+export function dueText(finish: string | null, done = false): { text: string; color?: string } {
+  if (!finish || done) return { text: "" };
+  const days = dayjs(finish).startOf("day").diff(dayjs().startOf("day"), "day");
+  if (days < 0) return { text: `просрочено на ${-days} дн`, color: "red" };
+  if (days === 0) return { text: "сегодня", color: "orange" };
+  if (days <= 7) return { text: `через ${days} дн`, color: "orange" };
+  return { text: `через ${days} дн` };
+}

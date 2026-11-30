@@ -18,7 +18,7 @@ import { DateInput } from "@mantine/dates";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth/AuthContext";
-import { notifyError, PersonSelect } from "../components/common";
+import { notifyError, PersonSelect, HScroll } from "../components/common";
 import { fmtDate, iso } from "../lib";
 import type { City, ProjectDetail, ProjectType, Template } from "../types";
 
@@ -137,7 +137,7 @@ export default function NewProjectPage() {
               </Group>
             </Group>
             {!canApprove && <Alert mb="sm" color="indigo">Проект сохранится черновиком — график утверждает владелец проекта.</Alert>}
-            <Table.ScrollContainer minWidth={800}>
+            <HScroll minWidth={800}>
               <Table fz="sm" verticalSpacing={4}>
                 <Table.Thead>
                   <Table.Tr><Table.Th>Фаза</Table.Th><Table.Th>Задача</Table.Th><Table.Th>Дн.</Table.Th><Table.Th>Начало</Table.Th><Table.Th>Окончание</Table.Th></Table.Tr>
@@ -158,7 +158,7 @@ export default function NewProjectPage() {
                   })}
                 </Table.Tbody>
               </Table>
-            </Table.ScrollContainer>
+            </HScroll>
           </Card>
         </Stepper.Step>
       </Stepper>

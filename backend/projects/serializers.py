@@ -171,6 +171,8 @@ class TaskSerializer(serializers.ModelSerializer):
     milestone_code = serializers.CharField(source="milestone.code", default=None, read_only=True)
     milestone_name = serializers.CharField(source="milestone.name", default=None, read_only=True)
     done = serializers.BooleanField(read_only=True)
+    state = serializers.CharField(read_only=True)
+    overdue_days = serializers.IntegerField(read_only=True)
     delay_days = serializers.IntegerField(read_only=True)
     preds = TaskLinkSerializer(source="pred_links", many=True, read_only=True)
     project_name = serializers.CharField(source="project.name", read_only=True)
@@ -186,11 +188,11 @@ class TaskSerializer(serializers.ModelSerializer):
             "id", "project", "project_name", "phase", "phase_name", "phase_group", "code", "name", "order", "duration",
             "function", "function_name", "milestone", "milestone_code", "milestone_name",
             "assignee", "assignee_name", "assignee_note",
-            "base_start", "base_finish", "forecast_start", "forecast_finish", "actual_finish",
-            "in_progress", "is_custom", "is_deleted", "done", "delay_days", "preds",
+            "base_start", "base_finish", "forecast_start", "forecast_finish", "actual_start", "actual_finish",
+            "in_progress", "is_custom", "is_deleted", "done", "state", "overdue_days", "delay_days", "preds",
             "comments_count", "files_count",
         ]
-        read_only_fields = [f for f in fields if f not in ("name", "in_progress")]
+        read_only_fields = [f for f in fields if f != "name"]  # статус — через start/stop/complete
 
     def get_assignee_name(self, t):
         return user_name(t.assignee)

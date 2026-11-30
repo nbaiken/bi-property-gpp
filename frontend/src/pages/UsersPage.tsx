@@ -25,6 +25,7 @@ import {
   type UserInput,
 } from "../api";
 import { useAuth } from "../auth/AuthContext";
+import { HScroll } from "../components/common";
 import { ROLE } from "../lib";
 import type { Named } from "../types";
 import { api } from "../api";
@@ -206,6 +207,8 @@ export default function UsersPage() {
         <Button onClick={() => openForm()}>Добавить</Button>
       </Group>
 
+      <HScroll minWidth={900}>
+
       <Table striped highlightOnHover withTableBorder>
         <Table.Thead>
           <Table.Tr>
@@ -278,6 +281,7 @@ export default function UsersPage() {
           )}
         </Table.Tbody>
       </Table>
+      </HScroll>
     </Stack>
   );
 }

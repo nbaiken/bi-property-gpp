@@ -448,6 +448,18 @@ class TaskViewSet(mixins.RetrieveModelMixin, mixins.UpdateModelMixin, viewsets.G
         return Response({"task": self._ok(t), "impact": impact})
 
     @action(detail=True, methods=["post"])
+    def start(self, request, pk=None):
+        t = self.get_object()
+        services.start(t, request.user)
+        return Response({"task": self._ok(t)})
+
+    @action(detail=True, methods=["post"])
+    def stop(self, request, pk=None):
+        t = self.get_object()
+        services.stop(t, request.user)
+        return Response({"task": self._ok(t)})
+
+    @action(detail=True, methods=["post"])
     def reopen(self, request, pk=None):
         t = self.get_object()
         services.reopen(t, request.user)

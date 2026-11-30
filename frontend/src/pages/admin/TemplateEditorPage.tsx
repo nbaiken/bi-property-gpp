@@ -20,7 +20,7 @@ import { DateInput } from "@mantine/dates";
 import { modals } from "@mantine/modals";
 import { useParams } from "react-router-dom";
 import { api } from "../../api";
-import { notifyError, notifyOk } from "../../components/common";
+import { HScroll, notifyError, notifyOk } from "../../components/common";
 import { fmtDate, iso } from "../../lib";
 import type { Link, Milestone, Named, Template, TemplatePhase, TemplateTask } from "../../types";
 
@@ -102,6 +102,7 @@ export default function TemplateEditorPage() {
           })}>✕</ActionIcon>
         </Group>
       </Group>
+      <HScroll minWidth={1100}>
       <Table fz="sm" verticalSpacing={4}>
         <Table.Thead>
           <Table.Tr><Table.Th w={90}>Код</Table.Th><Table.Th>Задача</Table.Th><Table.Th w={90}>Раб. дн.</Table.Th><Table.Th w={190}>Функция</Table.Th><Table.Th w={150}>Веха</Table.Th><Table.Th>Зависит от</Table.Th><Table.Th w={110} /></Table.Tr>
@@ -137,6 +138,7 @@ export default function TemplateEditorPage() {
           ))}
         </Table.Tbody>
       </Table>
+      </HScroll>
       <Button size="xs" variant="subtle" mt="xs" onClick={async () => {
         const last = ph.tasks[ph.tasks.length - 1];
         const nt = await api.post<TemplateTask>("/template-tasks/", { phase: ph.id, name: "Новая задача", duration: 5, order: ph.tasks.length });

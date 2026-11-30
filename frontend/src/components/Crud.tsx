@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ActionIcon, Button, Card, NumberInput, Select, Switch, Table, Text, TextInput, Title } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { api } from "../api";
-import { notifyError, notifyOk } from "./common";
+import { HScroll, notifyError, notifyOk } from "./common";
 
 export interface Field {
   key: string;
@@ -48,6 +48,7 @@ export function Crud({ title, path, fields, newDefaults = {}, hint }: {
     <Card>
       <Title order={5}>{title}</Title>
       {hint && <Text size="xs" c="dimmed" mb="xs">{hint}</Text>}
+      <HScroll minWidth={600}>
       <Table fz="sm" verticalSpacing={4}>
         <Table.Thead>
           <Table.Tr>{fields.map((f) => <Table.Th key={f.key}>{f.label}</Table.Th>)}<Table.Th w={40} /></Table.Tr>
@@ -78,6 +79,7 @@ export function Crud({ title, path, fields, newDefaults = {}, hint }: {
           </Table.Tr>
         </Table.Tbody>
       </Table>
+      </HScroll>
     </Card>
   );
 }

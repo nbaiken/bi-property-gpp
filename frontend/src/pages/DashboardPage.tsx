@@ -18,7 +18,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth/AuthContext";
 import { Gantt, type GanttMode, type GanttRow } from "../components/Gantt";
-import { DelayBadge, HealthBadge, notifyError } from "../components/common";
+import { DelayBadge, HealthBadge, notifyError, HScroll } from "../components/common";
 import { fmtDate, signed } from "../lib";
 import type { Health, ProjectRow, Roadmap, Task, WorkloadRow } from "../types";
 import { brand } from "../theme";
@@ -35,7 +35,7 @@ const BADGE: Record<Health, { bg: string; color: string }> = {
 
 function badgeText(p: DashProject) {
   if (p.health === "over") return `ГПП +${p.gpp_over_days} дн`;
-  if (p.health === "late") return `вехи +${p.max_delay} дн`;
+  if (p.health === "late") return `отставание +${p.max_delay} дн`;
   return p.health_label.toLowerCase();
 }
 
@@ -207,8 +207,8 @@ export default function DashboardPage() {
       <Card>
         <Title order={4}>Портфель по уровням</Title>
         <Text size="sm" c="dimmed" mb="sm">Нажмите на проект, чтобы раскрыть группы фаз, затем фазу — чтобы увидеть задачи.</Text>
-        <Table.ScrollContainer minWidth={1000}>
-          <Table fz="sm" highlightOnHover>
+        <HScroll minWidth={1000} tall>
+          <Table stickyHeader fz="sm" highlightOnHover>
             <Table.Thead>
               <Table.Tr>
                 <Table.Th>Проект</Table.Th><Table.Th>Тип</Table.Th><Table.Th>Город</Table.Th><Table.Th>Статус</Table.Th>
@@ -221,7 +221,7 @@ export default function DashboardPage() {
                 .map((p) => <DrillRow key={p.id} p={p} onOpen={() => open(p.id)} />)}
             </Table.Tbody>
           </Table>
-        </Table.ScrollContainer>
+        </HScroll>
       </Card>
 
       <Card>

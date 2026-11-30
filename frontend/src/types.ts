@@ -84,6 +84,8 @@ export interface Template {
   phases?: TemplatePhase[];
 }
 
+export type TaskState = "planned" | "should_start" | "in_progress" | "done";
+
 export interface Task {
   id: number;
   project: number;
@@ -107,8 +109,11 @@ export interface Task {
   base_finish: string | null;
   forecast_start: string | null;
   forecast_finish: string | null;
+  actual_start: string | null;
   actual_finish: string | null;
   in_progress: boolean;
+  state: TaskState;
+  overdue_days: number;
   is_custom: boolean;
   is_deleted: boolean;
   done: boolean;

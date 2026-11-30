@@ -72,7 +72,8 @@ export default function App() {
             <Menu position="bottom-end" withArrow>
               <Menu.Target>
                 <UnstyledButton>
-                  <Text size="sm" fw={600} lh={1.2}>{name}</Text>
+                  <Text size="sm" fw={600} lh={1.2} visibleFrom="sm">{name}</Text>
+                  <Text size="sm" fw={600} hiddenFrom="sm">{user?.first_name || "Меню"}</Text>
                   <Text size="xs" c="dimmed" visibleFrom="sm">
                     {user?.is_staff ? "Администратор" : ROLE[role as keyof typeof ROLE] ?? ""}
                   </Text>
