@@ -101,7 +101,9 @@ async function asJson<T>(res: Response): Promise<T> {
     }
     throw new Error(detail);
   }
-  return res.json();
+  // 204 и пустое тело — успешные действия без данных (поднять вопрос, отметить прочитанным…)
+  const text = await res.text();
+  return (text ? JSON.parse(text) : null) as T;
 }
 
 // --- Auth ---

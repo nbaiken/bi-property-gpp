@@ -653,17 +653,32 @@ class EscalationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     serializer_class = EscalationSerializer
 
     def get_queryset(self):
-        qs = Escalation.objects.select_related(
+        since = timezone.now() - timedelta(days=30)
+        return Escalation.objects.select_related(
             "task__project__city__directorate", "task__project__owner", "task__assignee__profile",
-            "task__milestone", "raised_by__profile", "resolved_by__profile")
-        if self.request.query_params.get("resolved") == "1":
-            since = timezone.now() - timedelta(days=30)
-            return qs.filter(status="resolved", resolved_at__gte=since).order_by("-resolved_at")
-        return qs.filter(status="open")
+            "task__milestone", "raised_by__profile", "resolved_by__profile",
+        ).filter(Q(status="open") | Q(status="resolved", resolved_at__gte=since))
 
     def list(self, request):
+        """Свой тир и следующий: открытые + решённые за 30 дней."""
         escalations.sync_overdue()
-        return super().list(request)
+        items = escalations.visible(request.user, list(self.get_queryset()))
+        return Response({
+            "levels": escalations.user_levels(request.user),
+            "items": EscalationSerializer(items, many=True, context={"request": request}).data,
+        })
+
+    @action(detail=True, methods=["post"])
+    def hold(self, request, pk=None):
+        e = self.get_object()
+        escalations.hold(e, request.user, request.data.get("reason", ""), _date(request.data.get("until"), "until"))
+        return Response(status=204)
+
+    @action(detail=True, methods=["post"])
+    def unhold(self, request, pk=None):
+        e = self.get_object()
+        escalations.unhold(e, request.user)
+        return Response(status=204)
 
     @action(detail=False, methods=["post"], url_path="raise")
     def raise_(self, request):

@@ -448,9 +448,20 @@ class Escalation(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     level_changed_at = models.DateTimeField(auto_now_add=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
+    hold_until = models.DateField("На стопе до", null=True, blank=True)
+    hold_reason = models.TextField(blank=True)
 
     class Meta:
         ordering = ["-level", "created_at"]
+
+    @property
+    def stage(self):
+        """work | hold | done — колонка на доске тиров (истёкший стоп — снова в работе)."""
+        if self.status == self.Status.RESOLVED:
+            return "done"
+        if self.hold_until and self.hold_until >= timezone.localdate():
+            return "hold"
+        return "work"
 
 
 @receiver(post_save, sender=settings.AUTH_USER_MODEL)

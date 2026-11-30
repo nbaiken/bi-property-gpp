@@ -71,6 +71,33 @@ class TierTests(TestCase):
         escalations.sync_overdue()
         self.assertFalse(Escalation.objects.filter(task=self.t, status="open").exists())
 
+    def test_visibility_own_and_next_tier(self):
+        e = escalations.raise_question(self.t, self.manager, "вопрос")
+        lv = lambda u: [x.level for x in escalations.visible(u, [e])]  # noqa: E731
+        self.assertEqual(lv(self.manager), [2])
+        self.assertEqual(lv(self.owner), [2])
+        self.assertEqual(lv(self.rdev_south), [])  # чужое управление
+        self.assertEqual(lv(self.ceo), [])  # CEO видит только Tier 5
+        escalations.move(e, self.owner, +1, "выше")
+        self.assertEqual(lv(self.owner), [3])  # следующий уровень — только смотреть
+        self.assertEqual(lv(self.manager), [])
+        escalations.move(e, self.rdev, +1, "выше")
+        escalations.move(e, self.rdir, +1, "выше")
+        self.assertEqual(lv(self.ceo), [5])
+        self.assertEqual(escalations.user_levels(self.ceo), [5])
+        self.assertEqual(escalations.user_levels(self.owner), [2, 3])
+
+    def test_hold_needs_reason_and_date(self):
+        e = escalations.raise_question(self.t, self.manager, "вопрос")
+        with self.assertRaises(ValidationError):
+            escalations.hold(e, self.owner, "", timezone.localdate())
+        with self.assertRaises(PermissionDenied):
+            escalations.hold(e, self.manager, "ждём", timezone.localdate())
+        escalations.hold(e, self.owner, "ждём ответ акимата", timezone.localdate() + timedelta(days=5))
+        self.assertEqual(e.stage, "hold")
+        e.hold_until = timezone.localdate() - timedelta(days=1)  # срок стопа прошёл — снова в работе
+        self.assertEqual(e.stage, "work")
+
     def test_auto_overdue_opens_and_closes(self):
         self.t.forecast_finish = timezone.localdate() - timedelta(days=3)
         self.t.save()

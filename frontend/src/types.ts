@@ -161,6 +161,9 @@ export interface Escalation {
   milestone_code: string | null;
   can_act: boolean;
   deciders: string[];
+  stage: "work" | "hold" | "done";
+  hold_until: string | null;
+  hold_reason: string;
 }
 
 export type Health = "ok" | "late" | "over" | "paused" | "draft";

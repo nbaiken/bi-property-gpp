@@ -51,6 +51,71 @@ def decider_names(e, cache):
     return cache[key]
 
 
+def visible_levels(user, project) -> set[int]:
+    """Свой уровень и следующий; менеджер/исполнитель видит Tier 2, CEO — только Tier 5."""
+    t = perm.tier(user, project)
+    if t:
+        return {t, t + 1} & set(range(2, perm.TOP_TIER + 1))
+    return {2}
+
+
+def visible(user, items):
+    """Отбор вопросов для доски пользователя (админ видит всё).
+
+    shortcut: фильтрация в Python по уже загруженному списку — достаточно на
+    сотнях вопросов; при тысячах перенести условия в запрос.
+    """
+    if user.is_staff:
+        return items
+    out, cache = [], {}
+    for e in items:
+        p = e.task.project
+        if p.id not in cache:
+            member = perm.tier(user, p) or p.managers.filter(pk=user.pk).exists()
+            cache[p.id] = visible_levels(user, p) if member else set()
+        if e.level in cache[p.id] or (not cache[p.id] and e.task.assignee_id == user.id and e.level == 2):
+            out.append(e)
+    return out
+
+
+def user_levels(user) -> list[int]:
+    """Вкладки доски: свой уровень и следующий (по роли, без привязки к проекту)."""
+    from .models import Role
+    r = perm.role(user)
+    own = {Role.CEO: 5, Role.DEV_DIRECTOR: 4, Role.REGION_DIRECTOR: 4,
+           Role.REGION_DEV_DIRECTOR: 3, Role.DEV_HEAD: 2}.get(r)
+    if user.is_staff:  # админ видит все уровни
+        return [2, 3, 4, 5]
+    if own is None:  # менеджер, исполнитель, владелец-менеджер
+        from .models import Project
+        own = 2 if Project.objects.filter(owner=user).exists() else None
+    if own is None:
+        return [2]
+    return [own] if own == perm.TOP_TIER else [own, own + 1]
+
+
+def hold(e, user, reason, until):
+    if e.status != Escalation.Status.OPEN:
+        raise ValidationError("Вопрос уже решён.")
+    if not can_act(user, e):
+        raise PermissionDenied(f"Вопрос на уровне Tier {e.level} — решает {TIER_NAMES[e.level]}.")
+    if not (reason or "").strip() or not until:
+        raise ValidationError("Укажите, чего ждём, и до какой даты.")
+    if until < timezone.localdate():
+        raise ValidationError({"until": "Дата возврата не может быть в прошлом."})
+    e.hold_reason, e.hold_until = reason.strip(), until
+    e.save(update_fields=["hold_reason", "hold_until"])
+    log(e.task.project, user, f"Вопрос Tier {e.level} на стопе", f"до {until:%d.%m.%Y}: {reason.strip()}", task=e.task)
+
+
+def unhold(e, user):
+    if not can_act(user, e):
+        raise PermissionDenied("Недостаточно прав.")
+    e.hold_until, e.hold_reason = None, ""
+    e.save(update_fields=["hold_until", "hold_reason"])
+    log(e.task.project, user, f"Вопрос Tier {e.level} снят со стопа", task=e.task)
+
+
 def can_act(user, e) -> bool:
     return perm.tier(user, e.task.project) >= e.level
 
@@ -89,6 +154,7 @@ def move(e, user, direction, note=""):
     if direction > 0 and not note.strip():
         raise ValidationError({"note": "Напишите, почему вопрос нельзя решить на этом уровне."})
     e.level, e.level_changed_at, e.auto = new, timezone.now(), False
+    e.hold_until, e.hold_reason = None, ""  # на новом уровне вопрос снова «в работе»
     if note.strip():
         e.question += f"\n\n[{fio(user)}, Tier {new - direction} → {new}]: {note.strip()}"
     e.save()
