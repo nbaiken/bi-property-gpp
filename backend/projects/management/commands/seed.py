@@ -92,5 +92,7 @@ class Command(BaseCommand):
             u.profile.function = Function.objects.filter(name=fn).first() if fn else None
             u.profile.directorate = Directorate.objects.filter(name=dirn).first() if dirn else None
             u.profile.save()
+        from projects.models import TierMember, tier_members_from_roles
+        tier_members_from_roles(User, TierMember)  # только новым демо-пользователям без назначений
         self.stdout.write(self.style.SUCCESS("Справочники и демо-пользователи готовы."))
 

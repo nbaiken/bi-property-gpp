@@ -25,6 +25,7 @@ from .models import (
     PersonalTask,
     Escalation,
     ChecklistItem,
+    TierMember,
     fio,
 )
 
@@ -299,6 +300,36 @@ class ChecklistItemSerializer(serializers.ModelSerializer):
 
     def get_done_by_name(self, c):
         return user_name(c.done_by)
+
+
+class TierMemberSerializer(serializers.ModelSerializer):
+    user_name = serializers.SerializerMethodField()
+    user_role = serializers.CharField(source="user.profile.role", default=None, read_only=True)
+    directorate_name = serializers.CharField(source="directorate.name", default=None, read_only=True)
+
+    class Meta:
+        model = TierMember
+        fields = ["id", "level", "user", "user_name", "user_role", "directorate", "directorate_name"]
+
+    def validate_level(self, v):
+        if not 2 <= v <= 5:
+            raise serializers.ValidationError("Уровень от Tier 2 до Tier 5.")
+        return v
+
+    def validate(self, attrs):
+        # unique_together не ловит дубль при пустом управлении (NULL в Postgres различны)
+        level = attrs.get("level", getattr(self.instance, "level", None))
+        user = attrs.get("user", getattr(self.instance, "user", None))
+        d = attrs.get("directorate", getattr(self.instance, "directorate", None))
+        qs = TierMember.objects.filter(level=level, user=user, directorate=d)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("Этот человек уже есть на этом тире с такой областью.")
+        return attrs
+
+    def get_user_name(self, m):
+        return user_name(m.user)
 
 
 class PersonalTaskSerializer(serializers.ModelSerializer):

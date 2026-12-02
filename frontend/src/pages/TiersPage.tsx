@@ -22,7 +22,7 @@ import dayjs from "dayjs";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { notifyError, notifyOk } from "../components/common";
-import { fmtDate, fmtDateTime, iso, TIER_NAMES } from "../lib";
+import { fmtDate, fmtDateTime, iso } from "../lib";
 import type { Escalation } from "../types";
 
 type Stage = Escalation["stage"];
@@ -177,7 +177,7 @@ export default function TiersPage() {
           {data.levels.map((l, i) => (
             <Tabs.Tab key={l} value={String(l)} leftSection={<Badge color={COLOR[l]} variant="filled" size="sm">Tier {l}</Badge>}
               rightSection={<Badge size="sm" variant="light" color="gray">{count(l)}</Badge>}>
-              {data.levels.length > 2 ? TIER_NAMES[l] : i === 0 ? `Мой уровень · ${TIER_NAMES[l]}` : `Следующий · ${TIER_NAMES[l]}`}
+              {data.levels.length > 2 ? "" : i === 0 ? "мой уровень" : "следующий"}
             </Tabs.Tab>
           ))}
         </Tabs.List>

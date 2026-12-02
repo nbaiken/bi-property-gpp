@@ -37,17 +37,20 @@ def can_manage(user, project) -> bool:
 
 
 def tier(user, project) -> int:
-    """Уровень, на котором пользователь решает вопросы по проекту (0 — не решает)."""
-    if user.is_superuser or role(user) == Role.CEO:
+    """Уровень, на котором пользователь решает вопросы по проекту (0 — не решает).
+
+    Берётся из назначений «Тиры: доступ» (админка); владелец проекта — минимум Tier 2.
+    """
+    if user.is_superuser:
         return TOP_TIER
-    r, same_dir = role(user), directorate_id(user) == project.city.directorate_id
-    if r == Role.DEV_DIRECTOR or (r == Role.REGION_DIRECTOR and same_dir):
-        return 4
-    if r == Role.REGION_DEV_DIRECTOR and same_dir:
-        return 3
-    if project.owner_id == user.id:
-        return 2
-    return 0
+    from django.db.models import Max, Q
+
+    from .models import TierMember
+
+    level = TierMember.objects.filter(user=user).filter(
+        Q(directorate__isnull=True) | Q(directorate_id=project.city.directorate_id)
+    ).aggregate(m=Max("level"))["m"] or 0
+    return max(level, 2 if project.owner_id == user.id else 0)
 
 
 def can_work(user, project) -> bool:

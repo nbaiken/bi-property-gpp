@@ -6,7 +6,9 @@ from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from projects import escalations
-from projects.models import City, Directorate, Escalation, Project, ProjectPhase, ProjectType, Role, Task
+from projects.models import (
+    City, Directorate, Escalation, Project, ProjectPhase, ProjectType, Role, Task, TierMember, tier_members_from_roles,
+)
 
 User = get_user_model()
 
@@ -28,6 +30,7 @@ class TierTests(TestCase):
         self.rdev_south = mk("rds@x", Role.REGION_DEV_DIRECTOR, south)
         self.rdir = mk("r@x", Role.REGION_DIRECTOR, self.north)
         self.ceo = mk("c@x", Role.CEO)
+        tier_members_from_roles(User, TierMember)
         today = timezone.localdate()
         self.p = Project.objects.create(name="P", project_type=ProjectType.objects.create(name="Продажа"), city=city,
                                         owner=self.owner, start_date=today, status=Project.Status.ACTIVE)
@@ -86,6 +89,16 @@ class TierTests(TestCase):
         self.assertEqual(lv(self.ceo), [5])
         self.assertEqual(escalations.user_levels(self.ceo), [5])
         self.assertEqual(escalations.user_levels(self.owner), [2, 3])
+
+    def test_tier_access_by_assignment(self):
+        from projects import permissions as perm
+        guest = mk("g@x", Role.EXECUTOR)
+        self.assertEqual(perm.tier(guest, self.p), 0)
+        TierMember.objects.create(level=3, user=guest, directorate=self.north)
+        self.assertEqual(perm.tier(guest, self.p), 3)  # человека добавили на тир — получил доступ
+        TierMember.objects.filter(user=self.rdev).delete()
+        self.assertEqual(perm.tier(self.rdev, self.p), 0)  # убрали — доступ пропал
+        self.assertIn(guest, escalations.deciders(self.p, 3))
 
     def test_hold_needs_reason_and_date(self):
         e = escalations.raise_question(self.t, self.manager, "вопрос")

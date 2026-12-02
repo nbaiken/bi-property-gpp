@@ -24,16 +24,14 @@ TIER_NAMES = {
 
 
 def deciders(project, level):
-    """Кто решает вопросы проекта на уровне level."""
-    d = project.city.directorate_id
-    if level == 2:
-        return [project.owner]
-    if level == 3:
-        return list(User.objects.filter(profile__role=Role.REGION_DEV_DIRECTOR, profile__directorate_id=d))
-    if level == 4:
-        return list(User.objects.filter(
-            Q(profile__role=Role.DEV_DIRECTOR) | Q(profile__role=Role.REGION_DIRECTOR, profile__directorate_id=d)))
-    return list(User.objects.filter(profile__role=Role.CEO))
+    """Кто решает вопросы проекта на уровне level (назначения + владелец на Tier 2)."""
+    members = list(User.objects.filter(
+        tier_memberships__level=level).filter(
+        Q(tier_memberships__directorate__isnull=True) | Q(tier_memberships__directorate_id=project.city.directorate_id)
+    ).distinct())
+    if level == 2 and project.owner not in members:
+        members.insert(0, project.owner)
+    return members
 
 
 def _announce(e, actor, text):
@@ -79,15 +77,14 @@ def visible(user, items):
 
 
 def user_levels(user) -> list[int]:
-    """Вкладки доски: свой уровень и следующий (по роли, без привязки к проекту)."""
-    from .models import Role
-    r = perm.role(user)
-    own = {Role.CEO: 5, Role.DEV_DIRECTOR: 4, Role.REGION_DIRECTOR: 4,
-           Role.REGION_DEV_DIRECTOR: 3, Role.DEV_HEAD: 2}.get(r)
+    """Вкладки доски: свой уровень и следующий (по назначениям на тиры)."""
+    from django.db.models import Max
+
+    from .models import Project, TierMember
     if user.is_staff:  # админ видит все уровни
         return [2, 3, 4, 5]
-    if own is None:  # менеджер, исполнитель, владелец-менеджер
-        from .models import Project
+    own = TierMember.objects.filter(user=user).aggregate(m=Max("level"))["m"]
+    if own is None:  # менеджер, исполнитель, владелец
         own = 2 if Project.objects.filter(owner=user).exists() else None
     if own is None:
         return [2]
@@ -98,7 +95,7 @@ def hold(e, user, reason, until):
     if e.status != Escalation.Status.OPEN:
         raise ValidationError("Вопрос уже решён.")
     if not can_act(user, e):
-        raise PermissionDenied(f"Вопрос на уровне Tier {e.level} — решает {TIER_NAMES[e.level]}.")
+        raise PermissionDenied(f"Вопрос на уровне Tier {e.level} — у вас нет доступа к этому уровню.")
     if not (reason or "").strip() or not until:
         raise ValidationError("Укажите, чего ждём, и до какой даты.")
     if until < timezone.localdate():
@@ -147,7 +144,7 @@ def move(e, user, direction, note=""):
     if e.status != Escalation.Status.OPEN:
         raise ValidationError("Вопрос уже решён.")
     if not can_act(user, e):
-        raise PermissionDenied(f"Вопрос на уровне Tier {e.level} — решает {TIER_NAMES[e.level]}.")
+        raise PermissionDenied(f"Вопрос на уровне Tier {e.level} — у вас нет доступа к этому уровню.")
     new = e.level + direction
     if not 2 <= new <= perm.TOP_TIER:
         raise ValidationError("Выше/ниже уровня нет.")
@@ -168,7 +165,7 @@ def resolve(e, user, decision):
     if e.status != Escalation.Status.OPEN:
         raise ValidationError("Вопрос уже решён.")
     if not can_act(user, e):
-        raise PermissionDenied(f"Вопрос на уровне Tier {e.level} — решает {TIER_NAMES[e.level]}.")
+        raise PermissionDenied(f"Вопрос на уровне Tier {e.level} — у вас нет доступа к этому уровню.")
     if not (decision or "").strip():
         raise ValidationError({"decision": "Запишите решение."})
     e.status, e.decision, e.resolved_by, e.resolved_at = (

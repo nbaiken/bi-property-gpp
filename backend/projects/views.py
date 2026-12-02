@@ -11,7 +11,7 @@ from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action, api_view
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import MultiPartParser
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 
 from . import permissions as perm
@@ -30,6 +30,7 @@ from .models import (
     PersonalTask,
     Escalation,
     ChecklistItem,
+    TierMember,
     Project,
     ProjectPhase,
     ProjectType,
@@ -57,6 +58,7 @@ from .serializers import (
     PersonalTaskSerializer,
     EscalationSerializer,
     ChecklistItemSerializer,
+    TierMemberSerializer,
     PhaseSerializer,
     ProjectTypeSerializer,
     ProjectWriteSerializer,
@@ -676,6 +678,14 @@ class ChecklistItemViewSet(mixins.UpdateModelMixin, mixins.DestroyModelMixin, vi
     def perform_destroy(self, item):
         self._check(item)
         item.delete()
+
+
+class TierMemberViewSet(viewsets.ModelViewSet):
+    """Админка «Тиры: доступ» — кто решает на каком уровне."""
+
+    queryset = TierMember.objects.select_related("user__profile", "directorate").order_by("level", "user__last_name")
+    serializer_class = TierMemberSerializer
+    permission_classes = [IsAdminUser]
 
 
 class PersonalTaskViewSet(viewsets.ModelViewSet):

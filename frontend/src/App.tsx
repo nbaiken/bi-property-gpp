@@ -120,6 +120,7 @@ export default function App() {
                 {link("/admin/dictionaries", "Справочники", "dictionaries")}
                 {link("/admin/calendar", "Производственный календарь", "calendar")}
                 {link("/admin/users", "Пользователи и роли", "users")}
+                {link("/admin/tiers", "Тиры: доступ", "tiers")}
               </>
             )}
             {link("/admin/audit", "Журнал действий", "audit")}

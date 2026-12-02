@@ -443,6 +443,33 @@ class PersonalTask(models.Model):
         ordering = ["due", "id"]
 
 
+class TierMember(models.Model):
+    """Доступ к доске тиров: человек решает вопросы на уровне level.
+
+    directorate пусто — по всем управлениям. Tier 2 по своим проектам у
+    владельца проекта есть всегда, без записи здесь.
+    """
+
+    level = models.PositiveSmallIntegerField()
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="tier_memberships")
+    directorate = models.ForeignKey(Directorate, null=True, blank=True, on_delete=models.CASCADE)
+
+    class Meta:
+        ordering = ["level", "id"]
+        unique_together = [("level", "user", "directorate")]
+
+
+# стартовые назначения по должностям (до появления админки права считались так)
+ROLE_TIERS = {"ceo": (5, False), "dev_director": (4, False), "region_director": (4, True), "region_dev_director": (3, True)}
+
+
+def tier_members_from_roles(user_model, member_model):
+    """Назначить на тиры по должностям тех, у кого назначений ещё нет."""
+    for u in user_model.objects.filter(profile__role__in=ROLE_TIERS, tier_memberships__isnull=True).select_related("profile"):
+        level, by_dir = ROLE_TIERS[u.profile.role]
+        member_model.objects.get_or_create(level=level, user=u, directorate_id=u.profile.directorate_id if by_dir else None)
+
+
 class Escalation(models.Model):
     """Вопрос по задаче ГПР, вынесенный на уровень выше (доска тиров).
 
