@@ -373,7 +373,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
             task = None
             if tid := request.data.get("task"):
                 task = get_object_or_404(Task, pk=tid, project=p)
-            if not (perm.can_work(request.user, p) or (task and task.assignee_id == request.user.id)):
+            if not (perm.can_work(request.user, p) or perm.tier(request.user, p) or (task and task.assignee_id == request.user.id)):
                 raise PermissionDenied("Комментировать могут участники проекта.")
             Comment.objects.create(project=p, task=task, author=request.user, text=text)
             where = f"«{p.name}»" + (f", задача «{task.name}»" if task else "")

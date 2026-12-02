@@ -2,15 +2,18 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   Anchor,
   Badge,
+  Button,
   Card,
   Group,
   Loader,
+  Popover,
   SegmentedControl,
   Select,
   SimpleGrid,
   Stack,
   Table,
   Text,
+  Textarea,
   Title,
 } from "@mantine/core";
 import { modals } from "@mantine/modals";
@@ -68,14 +71,54 @@ function Kpi({ label, value, note, color }: { label: string; value: React.ReactN
   );
 }
 
+/** Ячейка комментария: последний комментарий + по клику поле для нового прямо на месте. */
+function CommentCell({ t, onSaved }: { t: Task; onSaved: () => void }) {
+  const [opened, setOpened] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    setBusy(true);
+    try {
+      await api.post(`/projects/${t.project}/comments/`, { task: t.id, text });
+      setText("");
+      setOpened(false);
+      onSaved();
+    } catch (e) {
+      notifyError(e, "Не удалось отправить");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Popover opened={opened} onChange={setOpened} position="left" width={340} withArrow shadow="md" trapFocus>
+      <Popover.Target>
+        <div className="clickable comment-cell" onClick={() => setOpened((o) => !o)} title="Добавить комментарий">
+          {t.last_comment ? <LastComment t={t} /> : <Text size="xs" c="indigo">+ добавить</Text>}
+        </div>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <Text size="xs" c="dimmed" mb={4} lineClamp={1}>{t.name}</Text>
+        <Textarea autosize minRows={3} placeholder="Что мешает, какое решение нужно, кто отвечает и к какому сроку"
+          value={text} onChange={(e) => setText(e.currentTarget.value)} data-autofocus
+          onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && text.trim()) send(); }} />
+        <Group justify="space-between" mt="xs">
+          <Text size="xs" c="dimmed">Ctrl+Enter — отправить</Text>
+          <Button size="xs" disabled={!text.trim()} loading={busy} onClick={send}>Отправить</Button>
+        </Group>
+      </Popover.Dropdown>
+    </Popover>
+  );
+}
+
 /** Раскрывающаяся строка: проект → фазы → задачи. */
 function DrillRow({ p, onOpen }: { p: DashProject; onOpen: () => void }) {
   const [open, setOpen] = useState(false);
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [openPhase, setOpenPhase] = useState<string | null>(null);
+  const loadTasks = () => api.get<Task[]>(`/dashboard/projects/${p.id}/tasks/`).then(setTasks).catch(notifyError);
   const toggle = () => {
     setOpen(!open);
-    if (!tasks) api.get<Task[]>(`/dashboard/projects/${p.id}/tasks/`).then(setTasks).catch(notifyError);
+    if (!tasks) loadTasks();
   };
   return (
     <>
@@ -132,7 +175,7 @@ function DrillRow({ p, onOpen }: { p: DashProject; onOpen: () => void }) {
                               <Table.Td c={t.overdue_days ? "red" : undefined}>{fmtDate(t.actual_finish ?? t.forecast_finish)}</Table.Td>
                               <Table.Td style={{ whiteSpace: "normal" }}>{t.function_name ?? "—"}</Table.Td>
                               <Table.Td style={{ whiteSpace: "normal" }}>{t.assignee_name ?? "—"}</Table.Td>
-                              <Table.Td><LastComment t={t} /></Table.Td>
+                              <Table.Td><CommentCell t={t} onSaved={loadTasks} /></Table.Td>
                             </Table.Tr>
                           ))}
                         </Fragment>

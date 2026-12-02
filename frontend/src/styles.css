@@ -110,3 +110,6 @@ body {
 
 /* ГПР: двухуровневая шапка план/факт/прогноз */
 .gpr thead th { vertical-align: middle; }
+
+.comment-cell { border-radius: 6px; padding: 2px 4px; margin: -2px -4px; }
+.comment-cell:hover { background: var(--mantine-color-indigo-0); }
