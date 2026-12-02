@@ -124,6 +124,13 @@ export interface Task {
   escalation_level: number | null;
   completed_by: number | null;
   completed_at: string | null;
+  checklist_total: number;
+  checklist_done: number;
+  last_comment: string | null;
+  last_comment_at: string | null;
+  last_comment_author: string | null;
+  base_duration: number | null;
+  actual_duration: number | null;
 }
 
 export interface PersonalTask {

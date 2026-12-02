@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import { Icon } from "./components/icons";
 import {
   AppShell,
-  Badge,
   Burger,
+  Divider,
+  Tooltip,
   Group,
   Indicator,
   ActionIcon,
@@ -52,13 +54,22 @@ export default function App() {
   const at = (p: string) => (p === "/" ? location.pathname === "/" : location.pathname.startsWith(p));
   const role = user?.role ?? "";
   const name = user?.fio || user?.email;
+  // в карточке проекта меню свёрнуто до иконок — больше места под ГПР; кнопка меняет вручную
+  const projectView = /^\/projects\/\d+/.test(location.pathname);
+  const [manual, setManual] = useState<boolean | null>(null);
+  useEffect(() => setManual(null), [projectView]);
+  const collapsed = manual ?? projectView;
 
-  const link = (path: string, label: string) => (
-    <NavLink key={path} label={label} active={at(path)} onClick={() => go(path)} />
+  const link = (path: string, label: string, icon: string) => (
+    <Tooltip key={path} label={label} position="right" disabled={!collapsed} withArrow>
+      <NavLink label={collapsed ? undefined : label} leftSection={<Icon name={icon} />} active={at(path)} onClick={() => go(path)}
+        aria-label={label} styles={collapsed ? { section: { marginInlineEnd: 0 }, root: { justifyContent: "center" } } : undefined} />
+    </Tooltip>
   );
 
   return (
-    <AppShell header={{ height: 60 }} navbar={{ width: 240, breakpoint: "sm", collapsed: { mobile: !opened } }} padding="md">
+    <AppShell header={{ height: 60 }} navbar={{ width: collapsed ? 64 : 240, breakpoint: "sm", collapsed: { mobile: !opened } }} padding="md"
+      transitionDuration={150}>
       <AppShell.Header>
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap">
@@ -89,32 +100,38 @@ export default function App() {
         </Group>
       </AppShell.Header>
 
-      <AppShell.Navbar p="md">
-        {link("/", "Дашборд")}
-        {(WORKS_ON_PROJECTS.has(role) || user?.is_superuser) && link("/workspace", "Рабочее место")}
-        {link("/my-tasks", "Мои задачи")}
-        {link("/tiers", "Доска тиров")}
-        {link("/projects", "Реестр проектов")}
+      <AppShell.Navbar p={collapsed ? 8 : "md"}>
+        {link("/", "Дашборд", "dashboard")}
+        {(WORKS_ON_PROJECTS.has(role) || user?.is_superuser) && link("/workspace", "Рабочее место", "workspace")}
+        {link("/my-tasks", "Мои задачи", "tasks")}
+        {link("/tiers", "Доска тиров", "tiers")}
+        {link("/projects", "Реестр проектов", "projects")}
         {(user?.is_staff || role === "dev_director") && (
           <>
-            <Text size="xs" fw={700} c="dimmed" tt="uppercase" mt="lg" mb={4} px="sm">
-              Администрирование
-            </Text>
+            {collapsed ? <Divider my="sm" /> : (
+              <Text size="xs" fw={700} c="dimmed" tt="uppercase" mt="lg" mb={4} px="sm">
+                Администрирование
+              </Text>
+            )}
             {user?.is_staff && (
               <>
-                {link("/admin/templates", "Шаблоны")}
-                {link("/admin/types", "Типы проектов и паспорт")}
-                {link("/admin/dictionaries", "Справочники")}
-                {link("/admin/calendar", "Производственный календарь")}
-                {link("/admin/users", "Пользователи и роли")}
+                {link("/admin/templates", "Шаблоны", "templates")}
+                {link("/admin/types", "Типы проектов и паспорт", "types")}
+                {link("/admin/dictionaries", "Справочники", "dictionaries")}
+                {link("/admin/calendar", "Производственный календарь", "calendar")}
+                {link("/admin/users", "Пользователи и роли", "users")}
               </>
             )}
-            {link("/admin/audit", "Журнал действий")}
+            {link("/admin/audit", "Журнал действий", "audit")}
           </>
         )}
-        <Badge variant="light" color="gray" mt="auto" fullWidth>
-          BI Property · ГПП
-        </Badge>
+        <Tooltip label={collapsed ? "Развернуть меню" : "Свернуть меню"} position="right" withArrow>
+          <ActionIcon variant="light" color="gray" mt="auto" visibleFrom="sm" size="lg"
+            style={{ alignSelf: collapsed ? "center" : "flex-end" }}
+            aria-label={collapsed ? "Развернуть меню" : "Свернуть меню"} onClick={() => setManual(!collapsed)}>
+            {collapsed ? "›" : "‹"}
+          </ActionIcon>
+        </Tooltip>
       </AppShell.Navbar>
 
       <AppShell.Main>

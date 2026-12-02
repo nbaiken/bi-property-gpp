@@ -2,7 +2,8 @@ import mimetypes
 from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Max, Prefetch, Q
+from django.db.models import Count, Max, OuterRef, Prefetch, Q, Subquery, Value
+from django.db.models.functions import Concat
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -28,6 +29,7 @@ from .models import (
     PassportField,
     PersonalTask,
     Escalation,
+    ChecklistItem,
     Project,
     ProjectPhase,
     ProjectType,
@@ -54,6 +56,7 @@ from .serializers import (
     PersonSerializer,
     PersonalTaskSerializer,
     EscalationSerializer,
+    ChecklistItemSerializer,
     PhaseSerializer,
     ProjectTypeSerializer,
     ProjectWriteSerializer,
@@ -220,11 +223,23 @@ class TemplateLinkViewSet(_Catalog):
 # --- Проекты ---------------------------------------------------------------------------
 
 
+def task_annotations():
+    """Счётчики, тир, чек-лист и последний комментарий для строк ГПР и канбана."""
+    last = Comment.objects.filter(task=OuterRef("pk")).order_by("-created_at")
+    return dict(
+        n_comments=Count("comments", distinct=True), n_files=Count("attachments", distinct=True),
+        esc_level=Max("escalations__level", filter=Q(escalations__status="open")),
+        n_check=Count("checklist", distinct=True),
+        n_check_done=Count("checklist", filter=Q(checklist__done=True), distinct=True),
+        lc_text=Subquery(last.values("text")[:1]),
+        lc_at=Subquery(last.values("created_at")[:1]),
+        lc_author=Subquery(last.annotate(n=Concat("author__last_name", Value(" "), "author__first_name")).values("n")[:1]),
+    )
+
+
 def _project_detail(project, user):
     tasks = list(project.tasks.select_related("phase", "milestone", "assignee__profile", "function")
-                 .prefetch_related("pred_links")
-                 .annotate(n_comments=Count("comments", distinct=True), n_files=Count("attachments", distinct=True),
-                           esc_level=Max("escalations__level", filter=Q(escalations__status="open"))))
+                 .prefetch_related("pred_links").annotate(**task_annotations()))
     live = [t for t in tasks if not t.is_deleted]
     row = summary.project_row(project, live)
     return {
@@ -452,6 +467,18 @@ class TaskViewSet(mixins.RetrieveModelMixin, mixins.UpdateModelMixin, viewsets.G
         impact = services.complete(t, request.user, _date(request.data.get("date"), "date"))
         return Response({"task": self._ok(t), "impact": impact})
 
+    @action(detail=True, methods=["get", "post"])
+    def checklist(self, request, pk=None):
+        t = self.get_object()
+        if request.method == "POST":
+            if not perm.can_work_task(request.user, t):
+                raise PermissionDenied("Чек-лист правят участники проекта и исполнитель задачи.")
+            text = (request.data.get("text") or "").strip()
+            if not text:
+                raise ValidationError({"text": "Пустой пункт."})
+            ChecklistItem.objects.create(task=t, text=text, order=t.checklist.count())
+        return Response(ChecklistItemSerializer(t.checklist.select_related("done_by__profile"), many=True).data)
+
     @action(detail=True, methods=["post"])
     def start(self, request, pk=None):
         t = self.get_object()
@@ -565,9 +592,7 @@ def my_tasks(request):
     qs = (Task.objects.filter(assignee=request.user, is_deleted=False)
           .exclude(project__status__in=["archived", "draft"])
           .select_related("project", "phase", "milestone", "assignee__profile", "function")
-          .prefetch_related("pred_links")
-          .annotate(n_comments=Count("comments", distinct=True), n_files=Count("attachments", distinct=True),
-                    esc_level=Max("escalations__level", filter=Q(escalations__status="open"))))
+          .prefetch_related("pred_links").annotate(**task_annotations()))
     if request.query_params.get("done") != "1":
         qs = qs.filter(actual_finish__isnull=True)
     return Response(TaskSerializer(qs.order_by("forecast_finish"), many=True).data)
@@ -618,7 +643,7 @@ def dashboard(request):
 def project_phase_tasks(request, pk):
     """Детализация для дашборда: задачи проекта (лёгкий ответ)."""
     p = get_object_or_404(Project, pk=pk)
-    ts = p.tasks.filter(is_deleted=False).select_related("phase", "milestone", "assignee__profile", "function")
+    ts = p.tasks.filter(is_deleted=False).select_related("phase", "milestone", "assignee__profile", "function").annotate(**task_annotations())
     return Response(TaskSerializer(ts, many=True).data)
 
 
@@ -628,6 +653,29 @@ def person_tasks(request, pk):
           .exclude(project__status="archived")
           .select_related("project", "phase", "milestone", "assignee__profile", "function").order_by("forecast_finish"))
     return Response(TaskSerializer(ts, many=True).data)
+
+
+class ChecklistItemViewSet(mixins.UpdateModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    """Пункты чек-листа: список/создание — /tasks/{id}/checklist/, правка/удаление — здесь."""
+
+    queryset = ChecklistItem.objects.select_related("task__project", "done_by__profile")
+    serializer_class = ChecklistItemSerializer
+
+    def _check(self, item):
+        if not perm.can_work_task(self.request.user, item.task):
+            raise PermissionDenied("Чек-лист правят участники проекта и исполнитель задачи.")
+
+    def perform_update(self, ser):
+        self._check(ser.instance)
+        extra = {}
+        if "done" in ser.validated_data and ser.validated_data["done"] != ser.instance.done:
+            on = ser.validated_data["done"]
+            extra = {"done_by": self.request.user if on else None, "done_at": timezone.now() if on else None}
+        ser.save(**extra)
+
+    def perform_destroy(self, item):
+        self._check(item)
+        item.delete()
 
 
 class PersonalTaskViewSet(viewsets.ModelViewSet):

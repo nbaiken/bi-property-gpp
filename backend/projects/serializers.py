@@ -24,6 +24,7 @@ from .models import (
     TemplateTask,
     PersonalTask,
     Escalation,
+    ChecklistItem,
     fio,
 )
 
@@ -184,6 +185,14 @@ class TaskSerializer(serializers.ModelSerializer):
     comments_count = serializers.IntegerField(source="n_comments", default=0, read_only=True)
     files_count = serializers.IntegerField(source="n_files", default=0, read_only=True)
     escalation_level = serializers.IntegerField(source="esc_level", default=None, read_only=True)
+    # аннотации task_annotations(); где их нет — нули/пусто
+    checklist_total = serializers.IntegerField(source="n_check", default=0, read_only=True)
+    checklist_done = serializers.IntegerField(source="n_check_done", default=0, read_only=True)
+    last_comment = serializers.CharField(source="lc_text", default=None, read_only=True)
+    last_comment_at = serializers.DateTimeField(source="lc_at", default=None, read_only=True)
+    last_comment_author = serializers.CharField(source="lc_author", default=None, read_only=True)
+    base_duration = serializers.SerializerMethodField()
+    actual_duration = serializers.SerializerMethodField()
 
     class Meta:
         model = Task
@@ -194,6 +203,8 @@ class TaskSerializer(serializers.ModelSerializer):
             "base_start", "base_finish", "forecast_start", "forecast_finish", "actual_start", "actual_finish",
             "in_progress", "is_custom", "is_deleted", "done", "state", "overdue_days", "delay_days", "preds",
             "comments_count", "files_count", "escalation_level", "completed_by", "completed_at",
+            "checklist_total", "checklist_done", "last_comment", "last_comment_at", "last_comment_author",
+            "base_duration", "actual_duration",
         ]
         read_only_fields = [f for f in fields if f != "name"]  # статус — через start/stop/complete
 
@@ -202,6 +213,16 @@ class TaskSerializer(serializers.ModelSerializer):
 
     def get_phase_group(self, t):
         return t.phase.group or t.phase.name
+
+    def _cal(self):
+        from .scheduling import load_calendar
+        return self.context.setdefault("_cal", load_calendar()) if isinstance(self.context, dict) else load_calendar()
+
+    def get_base_duration(self, t):
+        return self._cal().count(t.base_start, t.base_finish) if t.base_start and t.base_finish else None
+
+    def get_actual_duration(self, t):
+        return self._cal().count(t.actual_start, t.actual_finish) if t.actual_start and t.actual_finish else None
 
 
 class PhaseSerializer(serializers.ModelSerializer):
@@ -266,6 +287,18 @@ class BaselineSerializer(serializers.ModelSerializer):
 
     def get_created_by_name(self, b):
         return user_name(b.created_by)
+
+
+class ChecklistItemSerializer(serializers.ModelSerializer):
+    done_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ChecklistItem
+        fields = ["id", "task", "text", "done", "order", "done_by_name", "done_at"]
+        read_only_fields = ["task", "done_by_name", "done_at"]
+
+    def get_done_by_name(self, c):
+        return user_name(c.done_by)
 
 
 class PersonalTaskSerializer(serializers.ModelSerializer):

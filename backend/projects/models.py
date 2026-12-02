@@ -407,6 +407,21 @@ class Notification(models.Model):
         ordering = ["-created_at"]
 
 
+class ChecklistItem(models.Model):
+    """Пункт чек-листа задачи ГПР."""
+
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="checklist")
+    text = models.CharField(max_length=400)
+    done = models.BooleanField(default=False)
+    order = models.PositiveIntegerField(default=0)
+    done_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    done_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+
 class PersonalTask(models.Model):
     """Личная задача вне ГПР — видит только автор."""
 

@@ -264,7 +264,7 @@ export default function MyTasksPage() {
 
   return (
     <Stack>
-      <TaskDrawer task={openTask} onClose={() => setOpenTask(null)} onChanged={load} />
+      <TaskDrawer task={openTask && (tasks?.find((t) => t.id === openTask.id) ?? openTask)} onClose={() => setOpenTask(null)} onChanged={load} userId={user?.id} />
       <Group justify="space-between" align="flex-end">
         <div>
           <Title order={2}>Мои задачи</Title>

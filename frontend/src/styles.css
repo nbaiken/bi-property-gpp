@@ -107,3 +107,6 @@ body {
 .kanban-lane { background: #f8f9fd; }
 .kanban-lane .kanban-col { min-height: 80px; padding: 8px; }
 .kanban-head { padding: 0 12px; }
+
+/* ГПР: двухуровневая шапка план/факт/прогноз */
+.gpr thead th { vertical-align: middle; }

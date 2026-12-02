@@ -191,6 +191,8 @@ class Command(BaseCommand):
                     assignee=assignee, assignee_note=r["assignee"] if len(names) > 1 else "",
                     base_start=bs, base_finish=bf, forecast_start=fs, forecast_finish=ff,
                     actual_finish=(ff or bf) if r["status"] == "Выполнено" else None,
+                    # начала в исходнике нет — для выполненных/начатых берём восстановленный старт
+                    actual_start=fs if r["status"] in ("Выполнено", "В работе") else None,
                     in_progress=r["status"] == "В работе",
                 )
                 if r.get("question"):

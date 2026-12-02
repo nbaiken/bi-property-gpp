@@ -19,6 +19,7 @@ import { api } from "../api";
 import { useAuth } from "../auth/AuthContext";
 import { Gantt, GanttLegend, type GanttMode, type GanttRow } from "../components/Gantt";
 import { DelayBadge, HealthBadge, notifyError, HScroll } from "../components/common";
+import { LastComment } from "../components/TaskTable";
 import { fmtDate, signed } from "../lib";
 import type { Health, ProjectRow, Roadmap, Task, WorkloadRow } from "../types";
 import { brand } from "../theme";
@@ -90,32 +91,60 @@ function DrillRow({ p, onOpen }: { p: DashProject; onOpen: () => void }) {
         <Table.Td c={p.overdue ? "red" : "dimmed"}>{p.overdue}</Table.Td>
         <Table.Td><Anchor size="sm" onClick={(e) => { e.stopPropagation(); onOpen(); }}>Карточка →</Anchor></Table.Td>
       </Table.Tr>
-      {open && !tasks && <Table.Tr><Table.Td colSpan={10}><Loader size="xs" /></Table.Td></Table.Tr>}
-      {open && tasks && p.segments.map((s) => {
-        const inGroup = tasks.filter((t) => t.phase_group === s.group);
-        const late = inGroup.filter((t) => !t.done && t.delay_days > 0).length;
-        return (
-          <Fragment key={s.group}>
-            <Table.Tr className="clickable" bg="gray.0" onClick={() => setOpenPhase(openPhase === s.group ? null : s.group)}>
-              <Table.Td pl={32}>{openPhase === s.group ? "▾" : "▸"} {s.group}</Table.Td>
-              <Table.Td colSpan={4} c="dimmed">{fmtDate(s.forecast[0])} – {fmtDate(s.forecast[1])} (план до {fmtDate(s.base[1])})</Table.Td>
-              <Table.Td colSpan={5}>
-                <DelayBadge days={s.delay} />
-                <Text span size="xs" c="dimmed" ml="xs">задач {inGroup.length} · выполнено {inGroup.filter((t) => t.done).length}{late ? ` · отстают ${late}` : ""}</Text>
-              </Table.Td>
-            </Table.Tr>
-            {openPhase === s.group && inGroup.map((t) => (
-              <Table.Tr key={t.id}>
-                <Table.Td pl={56} fw={t.milestone ? 700 : 400} style={{ whiteSpace: "normal" }}>{t.milestone_code ? `${t.milestone_code} · ` : ""}{t.name}</Table.Td>
-                <Table.Td colSpan={3}>{t.assignee_name ?? t.function_name ?? "—"}</Table.Td>
-                <Table.Td colSpan={2}>план {fmtDate(t.base_finish)}</Table.Td>
-                <Table.Td colSpan={2}>прогноз {fmtDate(t.actual_finish ?? t.forecast_finish)}</Table.Td>
-                <Table.Td colSpan={2}><DelayBadge days={t.delay_days} done={t.done} /></Table.Td>
-              </Table.Tr>
-            ))}
-          </Fragment>
-        );
-      })}
+      {open && (
+        <Table.Tr>
+          <Table.Td colSpan={10} p="xs" bg="gray.0">
+            {!tasks ? <Loader size="xs" /> : (
+              <HScroll minWidth={1100}>
+                {/* вложенная таблица задач проекта: фазы → задачи, как в ГПР */}
+                <Table fz="sm" verticalSpacing={6} withTableBorder bg="white" className="drill">
+                  <Table.Thead>
+                    <Table.Tr>
+                      <Table.Th w={70}>Код</Table.Th><Table.Th>Задача</Table.Th><Table.Th w={110}>Отставание</Table.Th>
+                      <Table.Th w={110}>План, финиш</Table.Th><Table.Th w={120}>Прогноз, финиш</Table.Th>
+                      <Table.Th w={170}>Ответственный</Table.Th><Table.Th w={150}>Исполнитель</Table.Th><Table.Th w={240}>Комментарий</Table.Th>
+                    </Table.Tr>
+                  </Table.Thead>
+                  <Table.Tbody>
+                    {p.segments.map((s) => {
+                      const inGroup = tasks.filter((t) => t.phase_group === s.group);
+                      if (!inGroup.length) return null;
+                      const late = inGroup.filter((t) => !t.done && t.delay_days > 0).length;
+                      const isOpen = openPhase === s.group;
+                      return (
+                        <Fragment key={s.group}>
+                          <Table.Tr className="row-phase" onClick={() => setOpenPhase(isOpen ? null : s.group)}>
+                            <Table.Td colSpan={8}>
+                              {isOpen ? "▾" : "▸"} {s.group}
+                              <Text span c="dimmed" fw={400} ml="sm" size="xs">задач {inGroup.length} · выполнено {inGroup.filter((t) => t.done).length}</Text>
+                              {late > 0 && <Text span c="red" fw={600} ml="sm" size="xs">с отставанием {late}</Text>}
+                              <Text span c="dimmed" fw={400} ml="sm" size="xs">· {fmtDate(s.forecast[0])} – {fmtDate(s.forecast[1])}</Text>
+                            </Table.Td>
+                          </Table.Tr>
+                          {isOpen && inGroup.map((t) => (
+                            <Table.Tr key={t.id} className={t.done ? "row-done" : t.overdue_days ? "row-overdue" : undefined}>
+                              <Table.Td c="dimmed">{t.code}</Table.Td>
+                              <Table.Td fw={t.milestone ? 700 : 400} style={{ whiteSpace: "normal" }}>
+                                {t.milestone_code && <Badge size="xs" mr={6} color="royal">{t.milestone_code}</Badge>}{t.name}
+                              </Table.Td>
+                              <Table.Td><DelayBadge days={t.delay_days} done={t.done} /></Table.Td>
+                              <Table.Td>{fmtDate(t.base_finish)}</Table.Td>
+                              <Table.Td c={t.overdue_days ? "red" : undefined}>{fmtDate(t.actual_finish ?? t.forecast_finish)}</Table.Td>
+                              <Table.Td style={{ whiteSpace: "normal" }}>{t.function_name ?? "—"}</Table.Td>
+                              <Table.Td style={{ whiteSpace: "normal" }}>{t.assignee_name ?? "—"}</Table.Td>
+                              <Table.Td><LastComment t={t} /></Table.Td>
+                            </Table.Tr>
+                          ))}
+                        </Fragment>
+                      );
+                    })}
+                  </Table.Tbody>
+                </Table>
+              </HScroll>
+            )}
+          </Table.Td>
+        </Table.Tr>
+      )}
     </>
   );
 }
