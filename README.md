@@ -1,27 +1,30 @@
-# Шаблон проекта: Django + React + Postgres
+# Property GPP
+
+Система для отдела развития BI Property: управление перспективными проектами развития (ГПП/ГПР).
 
 ## О проекте
 
-Это **шаблон-заготовка (boilerplate)** для веб-приложений на стеке
-Django + React + Postgres — не готовый продукт, а стартовая точка, чтобы не
-настраивать одно и то же с нуля в каждом новом проекте.
+Отдел развития заводит в Property GPP перспективные проекты и ведёт их до БИК. После БИК проект передаётся дальше и сопровождается в DLC (BI Design).
 
-**Цель** — дать команде готовый каркас с уже решёнными «скучными» задачами:
-аутентификация, разделение прав (обычный пользователь / админ), связка
-фронтенд–бэкенд–БД и контейнеризация. Разработчик клонирует репозиторий,
-поднимает `docker compose up` и сразу начинает писать бизнес-логику, а не
-возится с настройкой авторизации и окружения.
+Задача системы — собрать в одном окне то, что сейчас разбросано по разным инструментам: дорожные карты в Excel, задачи и поручения в Teams и Word. Вся информация по проекту (статус, этапы, задачи, ответственные) хранится в одном месте и доступна команде.
 
-Стартовый монорепозиторий:
+## Текущее состояние
 
-- `backend/` — API на Django + Django REST Framework с JWT-аутентификацией
-- `frontend/` — React + TypeScript (Vite), UI на Mantine, защищённые маршруты
-- `docker-compose.yml` — запускает бэкенд, фронтенд и базу данных Postgres
+Проект на старте. Сейчас в репозитории готов технический каркас:
 
-Доступ к приложению закрыт авторизацией: access-токен (JWT) возвращается в теле
-ответа, а refresh-токен хранится в httpOnly-cookie. Описание эндпоинтов и того,
-как создать первого администратора, см. в разделе
-[Аутентификация](#аутентификация).
+- вход по email и паролю, разделение прав (пользователь / администратор);
+- управление пользователями (для администраторов);
+- связка фронтенд — бэкенд — Postgres в Docker Compose.
+
+Бизнес-функции (карточка проекта, этапы, дорожная карта, поручения) ещё предстоит реализовать. Данные на дашборде пока демонстрационные.
+
+## Стек
+
+- `backend/` — Django 5 + Django REST Framework, JWT-аутентификация
+- `frontend/` — React 19 + TypeScript (Vite), UI на Mantine
+- `docker-compose.yml` — бэкенд, фронтенд и Postgres 17
+
+Интерфейс на русском языке. Правила для разработки и AI-агентов описаны в [AGENTS.md](AGENTS.md).
 
 ## Быстрый старт
 
@@ -30,126 +33,82 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Сервисы:
+| Сервис       | Адрес                              |
+| ------------ | ---------------------------------- |
+| Фронтенд     | http://localhost:3000              |
+| API бэкенда  | http://localhost:8000              |
+| Проверка API | http://localhost:8000/api/health/  |
+| Postgres     | localhost:5432                     |
 
-| Сервис      | URL                                  |
-| ----------- | ------------------------------------ |
-| Фронтенд    | http://localhost:3000                |
-| API бэкенда | http://localhost:8000                |
-| Проверка API | http://localhost:8000/api/health/   |
-| Postgres    | localhost:5432                       |
+Фронтенд проксирует запросы `/api/*` на бэкенд. Остановить стек: `docker compose down` (данные сохраняются в томе `pgdata`).
 
-Фронтенд (`frontend/`) проксирует запросы `/api/*` на бэкенд Django, поэтому
-главная страница обращается к `/api/health/` и показывает, доступен ли бэкенд.
-
-Остановить стек: `docker compose down` (данные сохраняются в томе `pgdata`).
-
-## Аутентификация
-
-Вход выполняется по **email + паролю**. Бэкенд выдаёт короткоживущий
-**access-токен** (JWT, возвращается в JSON-теле и хранится в памяти фронтенда) и
-долгоживущий **refresh-токен** (JWT, хранится в httpOnly `Secure`-cookie).
-Refresh-токены ротируются при использовании и попадают в чёрный список при выходе.
-
-| Метод  | Эндпоинт             | Авторизация | Назначение                               |
-| ------ | -------------------- | ----------- | ---------------------------------------- |
-| POST   | `/api/auth/login/`   | публичный   | email + пароль → access (+ refresh-cookie) |
-| POST   | `/api/auth/refresh/` | cookie      | новый access-токен; ротирует refresh-cookie |
-| POST   | `/api/auth/logout/`  | cookie      | заносит refresh-токен в чёрный список, очищает cookie |
-| GET    | `/api/auth/me/`      | bearer      | текущий пользователь                     |
-| —      | `/api/users/`        | админ       | CRUD управления пользователями (только `is_staff`) |
-| GET    | `/api/health/`       | публичный   | проверка соединения                      |
-
-Страницы фронтенда: `/login`, дашборд на `/` (требует авторизации) и `/users`
-(только для админов). Выход — в меню пользователя в шапке.
-
-### Создание первого администратора
+### Первый администратор
 
 ```bash
 docker compose exec backend python manage.py create_admin \
   --email admin@example.com --password '<password>'
 ```
 
-Команда идемпотентна и также читает `ADMIN_EMAIL` / `ADMIN_PASSWORD` из
-окружения (см. `.env.example`). Встроенная команда Django `createsuperuser`
-тоже остаётся доступной.
+Команда идемпотентна и также читает `ADMIN_EMAIL` / `ADMIN_PASSWORD` из окружения (см. `.env.example`).
 
-## Продакшн
+## Аутентификация
 
-`docker-compose.prod.yml` запускает стек так, как вы развернули бы его в бою —
-без bind-монтирования исходников, код запечён в образы:
+Вход по email и паролю. Бэкенд выдаёт короткоживущий access-токен (в теле ответа, хранится только в памяти фронтенда) и refresh-токен в httpOnly-cookie. Refresh-токены ротируются при использовании и попадают в чёрный список при выходе.
 
-- **backend** — `gunicorn` (не `runserver`), при старте выполняет `migrate` +
-  `collectstatic`, `DEBUG=False`. Собственная статика Django (admin) раздаётся
-  через WhiteNoise.
-- **frontend** — многоэтапная сборка (`frontend/Dockerfile.prod`): `npm run build`,
-  затем статический бандл раздаётся через **nginx**, который также проксирует
-  `/api/`, `/admin/` и `/static/` на бэкенд.
-- **db** — Postgres, не доступен с хоста.
+| Метод | Эндпоинт             | Доступ    | Назначение                                   |
+| ----- | -------------------- | --------- | -------------------------------------------- |
+| POST  | `/api/auth/login/`   | публичный | email + пароль → access (+ refresh-cookie)   |
+| POST  | `/api/auth/refresh/` | cookie    | новый access-токен, ротация refresh-cookie   |
+| POST  | `/api/auth/logout/`  | cookie    | отзыв refresh-токена, очистка cookie         |
+| GET   | `/api/auth/me/`      | bearer    | текущий пользователь                         |
+| —     | `/api/users/`        | админ     | управление пользователями (`is_staff`)       |
+| GET   | `/api/health/`       | публичный | проверка соединения                          |
 
-```bash
-cp .env.example .env   # задайте реальный SECRET_KEY, DEBUG=False, ALLOWED_HOSTS, надёжный POSTGRES_PASSWORD
-docker compose -f docker-compose.prod.yml up --build -d
-```
+Страницы фронтенда: `/login`, дашборд `/` (после входа), `/users` (только для администраторов).
 
-После этого всё приложение раздаётся с **http://localhost** (порт 80). Перед
-запуском в бой убедитесь, что в `.env` указаны уникальный `SECRET_KEY`,
-`DEBUG=False` и ваш реальный домен в `ALLOWED_HOSTS`.
-
-## Структура проекта
+## Структура
 
 ```
 backend/
-  config/        Проект Django (настройки, urls, wsgi/asgi)
-  api/           Приложение: health, auth (JWT), управление пользователями
-    auth.py        JWT-сериализатор на основе email
-    serializers.py сериализаторы пользователей
-    views.py       эндпоинты auth + пользователей
-    management/commands/create_admin.py
+  config/        настройки Django, urls, wsgi/asgi
+  api/           health, аутентификация (JWT), пользователи
   requirements.txt
 frontend/
   src/
-    api.ts       API-клиент (работа с токенами, авто-обновление)
-    App.tsx      авторизованный layout (шапка, навигация, выход)
-    auth/        AuthContext + защита маршрутов (RequireAuth/RequireAdmin)
+    api.ts       API-клиент (токены, автообновление)
+    App.tsx      layout: шапка, навигация, выход
+    auth/        AuthContext, RequireAuth / RequireAdmin
     pages/       LoginPage, DashboardPage, UsersPage
-  vite.config.ts
 docker-compose.yml
 .env.example
+AGENTS.md
 ```
 
 ## Частые задачи
 
-Запуск management-команд Django внутри контейнера:
-
 ```bash
-docker compose exec backend python manage.py createsuperuser
 docker compose exec backend python manage.py makemigrations
 docker compose exec backend python manage.py migrate
+docker compose logs backend      # или frontend / db
 ```
 
-Добавить зависимость фронтенда:
+После добавления зависимости фронтенда пересоберите контейнер с обновлением тома `node_modules`:
 
 ```bash
-docker compose exec frontend npm install <package>
+docker compose up -d --build --force-recreate --renew-anon-volumes frontend
 ```
 
-## Локальная разработка без Docker
-
-Бэкенд:
+## Локальный запуск без Docker
 
 ```bash
+# бэкенд (POSTGRES_HOST=localhost)
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-# укажите POSTGRES_HOST на работающий Postgres (например, localhost)
 python manage.py migrate
 python manage.py runserver
-```
 
-Фронтенд:
-
-```bash
+# фронтенд
 cd frontend
 npm install
 npm run dev
