@@ -37,6 +37,7 @@ export function PersonSelect({
   onChange,
   functionId,
   roles,
+  owners,
   label,
   placeholder = "Не назначен",
   ...rest
@@ -45,13 +46,14 @@ export function PersonSelect({
   onChange: (id: number | null) => void;
   functionId?: number | null;
   roles?: string[];
+  owners?: boolean; // только те, чья роль может быть владельцем (создавать проекты)
   label?: string;
   placeholder?: string;
   size?: string;
   w?: number | string;
   required?: boolean;
 }) {
-  const people = usePeople().filter((p) => !roles || roles.includes(p.role ?? ""));
+  const people = usePeople().filter((p) => (!roles || roles.includes(p.role ?? "")) && (!owners || p.can_own));
   const match = people.filter((p) => functionId && p.function_id === functionId);
   const rest_ = people.filter((p) => !(functionId && p.function_id === functionId));
   const opt = (p: Person) => ({ value: String(p.id), label: p.function ? `${p.name} · ${p.function}` : p.name });

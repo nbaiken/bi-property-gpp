@@ -3,10 +3,9 @@ import { ActionIcon, Alert, Badge, Button, Card, Group, Loader, Select, SimpleGr
 import { modals } from "@mantine/modals";
 import { api } from "../../api";
 import { notifyError, notifyOk, PersonSelect } from "../../components/common";
-import { ROLE } from "../../lib";
 import type { Named } from "../../types";
 
-interface Member { id: number; level: number; user: number; user_name: string; user_role: string | null; directorate: number | null; directorate_name: string | null }
+interface Member { id: number; level: number; user: number; user_name: string; user_role_name: string | null; directorate: number | null; directorate_name: string | null }
 
 const LEVELS = [2, 3, 4, 5];
 const COLOR: Record<number, string> = { 2: "yellow", 3: "orange", 4: "red", 5: "grape" };
@@ -49,7 +48,7 @@ export default function TierAccessPage() {
       <Alert color="indigo" py="xs">
         Кто решает вопросы на каждом уровне доски тиров. Человек видит свой тир (может решать, поднимать, ставить на стоп)
         и следующий — только просмотр. Область: все управления или одно. Tier 2 по своим проектам владелец проекта получает
-        автоматически, добавлять его не нужно.
+        автоматически, добавлять его не нужно. Тир для всей роли задаётся в «Роли и права».
       </Alert>
       <SimpleGrid cols={{ base: 1, lg: 2 }}>
         {LEVELS.map((l) => {
@@ -66,7 +65,7 @@ export default function TierAccessPage() {
                     <div>
                       <Text size="sm" fw={600}>{m.user_name}</Text>
                       <Text size="xs" c="dimmed">
-                        {m.directorate_name ?? "все управления"}{m.user_role ? ` · ${ROLE[m.user_role as keyof typeof ROLE] ?? m.user_role}` : ""}
+                        {m.directorate_name ?? "все управления"}{m.user_role_name ? ` · ${m.user_role_name}` : ""}
                       </Text>
                     </div>
                     <ActionIcon variant="subtle" color="red" aria-label="Убрать доступ" onClick={() => modals.openConfirmModal({

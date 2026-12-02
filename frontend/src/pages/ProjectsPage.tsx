@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { Button, Card, Group, Loader, Stack, Switch, Table, TextInput, Title } from "@mantine/core";
 import { useNavigate } from "react-router-dom";
-import { api } from "../api";
+import { api, hasPerm } from "../api";
 import { useAuth } from "../auth/AuthContext";
 import { HealthBadge, notifyError, HScroll } from "../components/common";
-import { fmtDate, STAGE, STATUS, WORKS_ON_PROJECTS } from "../lib";
+import { fmtDate, STAGE, STATUS } from "../lib";
 import type { ProjectRow } from "../types";
 
 export default function ProjectsPage() {
@@ -22,7 +22,7 @@ export default function ProjectsPage() {
     <Stack>
       <Group justify="space-between">
         <Title order={2}>Реестр проектов</Title>
-        {(WORKS_ON_PROJECTS.has(user?.role ?? "") || user?.is_superuser) && (
+        {hasPerm(user, "project_create") && (
           <Button onClick={() => navigate("/projects/new")}>+ Новый проект</Button>
         )}
       </Group>

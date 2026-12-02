@@ -26,6 +26,24 @@ class Role(models.TextChoices):
     EXECUTOR = "executor", "Исполнитель"
 
 
+class AccessRole(models.Model):
+    """Роль из конструктора ролей: права (rbac.CATALOG) и тир на доске тиров."""
+
+    code = models.SlugField(max_length=40, unique=True)
+    name = models.CharField("Название", max_length=120)
+    permissions = models.JSONField(default=dict, blank=True)
+    tier_level = models.PositiveSmallIntegerField(null=True, blank=True)
+    tier_by_directorate = models.BooleanField(default=False, help_text="Тир только по своему управлению.")
+    is_system = models.BooleanField(default=False)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "name"]
+
+    def __str__(self):
+        return self.name
+
+
 class Function(models.Model):
     """Функция-ответственный в задаче: Юрист, ГИП, Специалист ОКА…"""
 
@@ -67,7 +85,7 @@ class City(models.Model):
 class Profile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
     middle_name = models.CharField("Отчество", max_length=150, blank=True)
-    role = models.CharField(max_length=32, choices=Role.choices, default=Role.EXECUTOR)
+    role = models.CharField(max_length=40, default=Role.EXECUTOR)  # AccessRole.code
     function = models.ForeignKey(
         Function, null=True, blank=True, on_delete=models.SET_NULL
     )

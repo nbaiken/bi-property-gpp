@@ -7,6 +7,7 @@ export interface Person {
   role: string | null;
   function: string | null;
   function_id: number | null;
+  can_own: boolean;
 }
 
 export interface Named {
@@ -252,7 +253,7 @@ export interface ProjectDetail extends ProjectRow {
   phases: Phase[];
   tasks: Task[];
   roadmap: Roadmap;
-  can: { manage: boolean; work: boolean; edit_baseline: boolean; approve: boolean; archive: boolean };
+  can: { manage: boolean; work: boolean; edit: boolean; lifecycle: boolean; backdate: boolean; edit_baseline: boolean; approve: boolean; archive: boolean };
   my_task_ids: number[];
 }
 

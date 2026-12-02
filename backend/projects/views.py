@@ -31,6 +31,7 @@ from .models import (
     Escalation,
     ChecklistItem,
     TierMember,
+    AccessRole,
     Project,
     ProjectPhase,
     ProjectType,
@@ -59,6 +60,7 @@ from .serializers import (
     EscalationSerializer,
     ChecklistItemSerializer,
     TierMemberSerializer,
+    AccessRoleSerializer,
     PhaseSerializer,
     ProjectTypeSerializer,
     ProjectWriteSerializer,
@@ -269,7 +271,8 @@ class ProjectViewSet(viewsets.ModelViewSet):
     serializer_class = ProjectWriteSerializer
 
     def get_queryset(self):
-        qs = Project.objects.select_related("project_type", "city__directorate", "owner__profile")
+        qs = (Project.objects.select_related("project_type", "city__directorate", "owner__profile")
+              .filter(perm.visible_projects_q(self.request.user)).distinct())
         if self.action == "list" and self.request.query_params.get("archived") != "1":
             qs = qs.exclude(status=Project.Status.ARCHIVED)
         return qs
@@ -310,14 +313,14 @@ class ProjectViewSet(viewsets.ModelViewSet):
 
     def update(self, request, *args, **kwargs):
         p = self.get_object()
-        if not perm.can_work(request.user, p):
+        if not perm.can_edit_project(request.user, p):
             raise PermissionDenied("Недостаточно прав.")
         data = request.data
         # срок ГПП и владелец — уровень manage
         if ("gpp_deadline" in data or "owner" in data) and not perm.can_manage(request.user, p):
             if p.status != Project.Status.DRAFT:
                 raise PermissionDenied("Срок ГПП и владельца меняет владелец проекта или директор.")
-        if "owner" in data and p.status != Project.Status.DRAFT and not perm.is_director(request.user):
+        if "owner" in data and p.status != Project.Status.DRAFT and not perm.can_archive(request.user):
             raise PermissionDenied("Передать проект другому владельцу может директор по развитию.")
         ser = ProjectWriteSerializer(p, data=data, partial=True)
         ser.is_valid(raise_exception=True)
@@ -629,7 +632,8 @@ def workspace(request):
 
 @api_view(["GET"])
 def dashboard(request):
-    rows = summary.load_projects(Project.objects.exclude(status__in=["archived"]))
+    rows = summary.load_projects(
+        Project.objects.exclude(status__in=["archived"]).filter(perm.visible_projects_q(request.user)).distinct())
     all_tasks = [t for _, ts in rows for t in ts]
     users = {u.id: u for u in User.objects.select_related("profile__function")}
     return Response({
@@ -685,7 +689,32 @@ class TierMemberViewSet(viewsets.ModelViewSet):
 
     queryset = TierMember.objects.select_related("user__profile", "directorate").order_by("level", "user__last_name")
     serializer_class = TierMemberSerializer
-    permission_classes = [IsAdminUser]
+    permission_classes = [perm.CanAdminUsers]
+
+
+class AccessRoleViewSet(viewsets.ModelViewSet):
+    """Конструктор ролей."""
+
+    queryset = AccessRole.objects.all()
+    serializer_class = AccessRoleSerializer
+
+    def get_permissions(self):
+        # список ролей нужен всем (подписи, выбор владельца), менять — по праву «Пользователи и роли»
+        return [IsAuthenticated()] if self.action in ("list", "retrieve", "catalog") else [perm.CanAdminUsers()]
+
+    @action(detail=False, methods=["get"])
+    def catalog(self, request):
+        from .rbac import CATALOG, OPTION_LABELS
+        return Response([{"key": k, "group": g, "label": lbl, "options": [{"value": o, "label": OPTION_LABELS[o]} for o in opts]}
+                         for k, g, lbl, opts in CATALOG])
+
+    def perform_destroy(self, r):
+        from django.contrib.auth import get_user_model
+        if r.is_system:
+            raise ValidationError("Системную роль удалить нельзя — измените её права.")
+        if get_user_model().objects.filter(profile__role=r.code).exists():
+            raise ValidationError("У роли есть пользователи — сначала назначьте им другую роль.")
+        r.delete()
 
 
 class PersonalTaskViewSet(viewsets.ModelViewSet):
@@ -791,7 +820,7 @@ class AuditViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     serializer_class = ChangeLogSerializer
 
     def get_queryset(self):
-        if not (self.request.user.is_staff or perm.is_director(self.request.user)):
+        if perm.perms(self.request.user)["audit"] != "read":
             raise PermissionDenied()
         return ChangeLog.objects.select_related("user", "task", "project")[:500]
 

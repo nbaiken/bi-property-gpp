@@ -26,11 +26,10 @@ import {
 } from "../api";
 import { useAuth } from "../auth/AuthContext";
 import { HScroll } from "../components/common";
-import { ROLE } from "../lib";
 import type { Named } from "../types";
 import { api } from "../api";
 
-const ROLE_OPTIONS = Object.entries(ROLE).map(([value, label]) => ({ value, label }));
+interface RoleOpt { code: string; name: string }
 
 function notifyError(err: unknown, title: string) {
   notifications.show({
@@ -45,11 +44,13 @@ function UserForm({
   onDone,
   fns,
   dirs,
+  roles,
 }: {
   user?: User;
   onDone: (saved: User) => void;
   fns: Named[];
   dirs: Named[];
+  roles: RoleOpt[];
 }) {
   const editing = Boolean(user);
   const [submitting, setSubmitting] = useState(false);
@@ -104,7 +105,7 @@ function UserForm({
           label={editing ? "Новый пароль (необязательно)" : "Пароль"}
           {...form.getInputProps("password")}
         />
-        <Select label="Роль" data={ROLE_OPTIONS} {...form.getInputProps("role")} />
+        <Select label="Роль" data={roles.map((r) => ({ value: r.code, label: r.name }))} {...form.getInputProps("role")} />
         <Select
           label="Функция (для назначения задач)"
           clearable
@@ -141,7 +142,9 @@ export default function UsersPage() {
   const [loading, setLoading] = useState(true);
   const [fns, setFns] = useState<Named[]>([]);
   const [dirs, setDirs] = useState<Named[]>([]);
+  const [roles, setRoles] = useState<RoleOpt[]>([]);
   useEffect(() => {
+    api.get<RoleOpt[]>("/roles/").then(setRoles).catch(() => {});
     api.get<Named[]>("/functions/").then(setFns).catch(() => {});
     api.get<Named[]>("/directorates/").then(setDirs).catch(() => {});
   }, []);
@@ -163,6 +166,7 @@ export default function UsersPage() {
         <UserForm
           fns={fns}
           dirs={dirs}
+          roles={roles}
           user={user}
           onDone={() => {
             modals.closeAll();
@@ -227,7 +231,7 @@ export default function UsersPage() {
               <Table.Td>{u.email}</Table.Td>
               <Table.Td>
                 <Badge variant="light" color="indigo">
-                  {ROLE[u.role ?? "executor"]}
+                  {roles.find((r) => r.code === u.role)?.name ?? u.role ?? "—"}
                 </Badge>
                 {u.is_staff && (
                   <Badge variant="light" color="royal" ml={4}>

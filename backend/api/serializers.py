@@ -26,15 +26,28 @@ class MeSerializer(serializers.ModelSerializer):
             "directorate",
             "middle_name",
             "fio",
+            "role_name",
+            "perms",
         ]
         read_only_fields = fields
 
     middle_name = serializers.CharField(source="profile.middle_name", default="")
     fio = serializers.SerializerMethodField()
     role = serializers.CharField(source="profile.role", default=None)
+    role_name = serializers.SerializerMethodField()
+    perms = serializers.SerializerMethodField()
 
     def get_fio(self, u):
         return fio(u)
+
+    def get_role_name(self, u):
+        from projects.permissions import role_def
+        r = role_def(u)
+        return r.name if r else None
+
+    def get_perms(self, u):
+        from projects.permissions import perms
+        return perms(u)
     function = serializers.CharField(source="profile.function.name", default=None)
     directorate = serializers.IntegerField(source="profile.directorate_id", default=None)
 
@@ -83,7 +96,8 @@ class UserSerializer(serializers.ModelSerializer):
     )
 
     def validate_role(self, value):
-        if value not in Role.values:
+        from projects.models import AccessRole
+        if not AccessRole.objects.filter(code=value).exists():
             raise serializers.ValidationError("Неизвестная роль.")
         return value
 

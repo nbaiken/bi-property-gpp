@@ -165,7 +165,7 @@ def set_status(project, user, action, reason=""):
     if action not in LIFECYCLE:
         raise ValidationError("Неизвестное действие.")
     src, dst, needs_archive = LIFECYCLE[action]
-    allowed = perm.can_archive(user) if needs_archive else perm.can_manage(user, project)
+    allowed = perm.can_archive(user) if needs_archive else perm.can_lifecycle(user, project)
     if not allowed:
         raise PermissionDenied("Недостаточно прав.")
     if project.status not in src:
@@ -215,14 +215,14 @@ def _apply_cascade(project, user, task, dry_run):
 @transaction.atomic
 def complete(task, user, on: date | None = None):
     project = task.project
-    if not perm.can_work_task(user, task):
-        raise PermissionDenied("Закрывать можно только свои задачи.")
+    if not perm.can_complete(user, task):
+        raise PermissionDenied("Закрыть эту задачу ваша роль не позволяет.")
     today = timezone.localdate()
     on = on or today
     if on > today:
         raise ValidationError("Дата факта не может быть в будущем.")
-    if on < today and not perm.can_manage(user, project):
-        raise PermissionDenied("Факт задним числом ставит владелец проекта или директор.")
+    if on < today and not perm.can_backdate(user, project):
+        raise PermissionDenied("Факт задним числом ваша роль ставить не может.")
     task.actual_finish, task.in_progress = on, False
     # actual_start не трогаем: он есть только у начатых задач — по нему «Вернуть» восстанавливает статус
     task.completed_by, task.completed_at = user, timezone.now()

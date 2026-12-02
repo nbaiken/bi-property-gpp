@@ -7,7 +7,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from projects import escalations
 from projects.models import (
-    City, Directorate, Escalation, Project, ProjectPhase, ProjectType, Role, Task, TierMember, tier_members_from_roles,
+    AccessRole, City, Directorate, Escalation, Project, ProjectPhase, ProjectType, Role, Task, TierMember,
 )
 
 User = get_user_model()
@@ -20,6 +20,11 @@ def mk(email, role, directorate=None):
     return u
 
 
+def mk_fresh(u):
+    """Тот же пользователь без кеша роли (права читаются заново)."""
+    return User.objects.get(pk=u.pk)
+
+
 class TierTests(TestCase):
     def setUp(self):
         self.north, south = Directorate.objects.create(name="Север"), Directorate.objects.create(name="Юг")
@@ -30,7 +35,6 @@ class TierTests(TestCase):
         self.rdev_south = mk("rds@x", Role.REGION_DEV_DIRECTOR, south)
         self.rdir = mk("r@x", Role.REGION_DIRECTOR, self.north)
         self.ceo = mk("c@x", Role.CEO)
-        tier_members_from_roles(User, TierMember)
         today = timezone.localdate()
         self.p = Project.objects.create(name="P", project_type=ProjectType.objects.create(name="Продажа"), city=city,
                                         owner=self.owner, start_date=today, status=Project.Status.ACTIVE)
@@ -94,11 +98,26 @@ class TierTests(TestCase):
         from projects import permissions as perm
         guest = mk("g@x", Role.EXECUTOR)
         self.assertEqual(perm.tier(guest, self.p), 0)
-        TierMember.objects.create(level=3, user=guest, directorate=self.north)
-        self.assertEqual(perm.tier(guest, self.p), 3)  # человека добавили на тир — получил доступ
-        TierMember.objects.filter(user=self.rdev).delete()
-        self.assertEqual(perm.tier(self.rdev, self.p), 0)  # убрали — доступ пропал
+        m = TierMember.objects.create(level=3, user=guest, directorate=self.north)
+        self.assertEqual(perm.tier(mk_fresh(guest), self.p), 3)  # человека добавили на тир — получил доступ
         self.assertIn(guest, escalations.deciders(self.p, 3))
+        m.delete()
+        self.assertEqual(perm.tier(mk_fresh(guest), self.p), 0)  # убрали — доступ пропал
+
+    def test_role_constructor_changes_rights(self):
+        from projects import permissions as perm
+        mgr_role = AccessRole.objects.get(code="dev_manager")
+        self.assertEqual(perm.tier(self.rdev, self.p), 3)  # тир даёт роль
+        self.assertTrue(perm.can_complete(self.manager, self.t))  # менеджер проекта закрывает чужую задачу
+        mgr_role.permissions = {**mgr_role.permissions, "task_complete": "assignee_owner"}
+        mgr_role.save()
+        self.assertFalse(perm.can_complete(mk_fresh(self.manager), self.t))  # теперь — только исполнитель или владелец
+        self.assertTrue(perm.can_complete(self.owner, self.t))
+        new = AccessRole.objects.create(code="analyst", name="Аналитик", permissions={"projects_view": "all"}, tier_level=4)
+        a = mk("a@x", "analyst")
+        self.assertEqual(perm.tier(a, self.p), 4)
+        self.assertFalse(perm.can_create(a))
+        self.assertTrue(new.permissions)
 
     def test_hold_needs_reason_and_date(self):
         e = escalations.raise_question(self.t, self.manager, "вопрос")

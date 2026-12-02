@@ -37,6 +37,7 @@ import DictionariesPage from "./pages/admin/DictionariesPage";
 import CalendarPage from "./pages/admin/CalendarPage";
 import AuditPage from "./pages/admin/AuditPage";
 import TierAccessPage from "./pages/admin/TierAccessPage";
+import RolesPage from "./pages/admin/RolesPage";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -67,6 +68,7 @@ createRoot(document.getElementById("root")!).render(
                       <Route path="admin/dictionaries" element={<DictionariesPage />} />
                       <Route path="admin/calendar" element={<CalendarPage />} />
                       <Route path="admin/tiers" element={<TierAccessPage />} />
+                      <Route path="admin/roles" element={<RolesPage />} />
                     </Route>
                   </Route>
                 </Route>

@@ -16,10 +16,10 @@ import {
 } from "@mantine/core";
 import { DateInput } from "@mantine/dates";
 import { useNavigate } from "react-router-dom";
-import { api } from "../api";
+import { api, hasPerm } from "../api";
 import { useAuth } from "../auth/AuthContext";
 import { notifyError, PersonSelect, HScroll } from "../components/common";
-import { fmtDate, iso, OWNER_ROLES } from "../lib";
+import { fmtDate, iso } from "../lib";
 import type { City, ProjectDetail, ProjectType, Template } from "../types";
 
 interface PreviewRow {
@@ -42,7 +42,7 @@ export default function NewProjectPage() {
   const [cities, setCities] = useState<City[]>([]);
   const [f, setF] = useState({
     type: null as string | null, template: null as string | null, name: "", city: null as string | null,
-    owner: (user?.role === "dev_head" ? user.id : null) as number | null, gpp: null as string | null,
+    owner: (hasPerm(user, "project_create") ? user!.id : null) as number | null, gpp: null as string | null,
     area: "" as number | string, volume: "" as number | string,
   });
   const [start, setStart] = useState<string | null>(null);
@@ -89,7 +89,8 @@ export default function NewProjectPage() {
   };
 
   const step1ok = f.type && f.template && f.name.trim() && f.city && f.owner;
-  const canApprove = user?.role === "dev_director" || user?.role === "region_dev_director" || user?.id === f.owner || user?.is_superuser;
+  // точное право проверит сервер; здесь — чтобы не показывать заведомо недоступную кнопку
+  const canApprove = user?.perms?.plan_manage === "all" || user?.perms?.plan_manage === "directorate" || (user?.id === f.owner && hasPerm(user, "plan_manage"));
 
   return (
     <Stack>
@@ -105,7 +106,7 @@ export default function NewProjectPage() {
               <TextInput label="Название" required value={f.name} onChange={(e) => setF({ ...f, name: e.currentTarget.value })} />
               <Select label="Город" required data={cities.map((c) => ({ value: String(c.id), label: `${c.name} · ${c.directorate_name}` }))}
                 value={f.city} onChange={(v) => setF({ ...f, city: v })} />
-              <PersonSelect label="Владелец проекта" required roles={OWNER_ROLES}
+              <PersonSelect label="Владелец проекта" required owners
                 value={f.owner} onChange={(v) => setF({ ...f, owner: v })} />
               <DateInput label="Срок ГПП (необязательно)" valueFormat="DD.MM.YYYY" clearable value={f.gpp} onChange={(v) => setF({ ...f, gpp: v })} />
               <NumberInput label="Площадь, м²" value={f.area} onChange={(v) => setF({ ...f, area: v })} thousandSeparator=" " />

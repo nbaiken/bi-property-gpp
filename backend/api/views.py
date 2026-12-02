@@ -9,6 +9,8 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from projects.permissions import CanAdminUsers
+
 from .auth import EmailTokenObtainPairSerializer
 from .serializers import MeSerializer, UserSerializer
 
@@ -140,7 +142,7 @@ class UserViewSet(viewsets.ModelViewSet):
 
     queryset = User.objects.select_related("profile").order_by("last_name", "first_name")
     serializer_class = UserSerializer
-    permission_classes = [IsAdminUser]
+    permission_classes = [CanAdminUsers]
 
     def perform_destroy(self, instance):
         if instance.pk == self.request.user.pk:

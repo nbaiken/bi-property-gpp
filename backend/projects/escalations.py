@@ -25,9 +25,15 @@ TIER_NAMES = {
 
 def deciders(project, level):
     """Кто решает вопросы проекта на уровне level (назначения + владелец на Tier 2)."""
-    members = list(User.objects.filter(
-        tier_memberships__level=level).filter(
-        Q(tier_memberships__directorate__isnull=True) | Q(tier_memberships__directorate_id=project.city.directorate_id)
+    from .models import AccessRole
+    d = project.city.directorate_id
+    by_role = [r for r in AccessRole.objects.filter(tier_level=level)]
+    role_q = Q(pk__in=[])
+    for r in by_role:
+        role_q |= Q(profile__role=r.code, **({"profile__directorate_id": d} if r.tier_by_directorate else {}))
+    members = list(User.objects.filter(is_active=True).filter(
+        (Q(tier_memberships__level=level) & (Q(tier_memberships__directorate__isnull=True) | Q(tier_memberships__directorate_id=d)))
+        | role_q
     ).distinct())
     if level == 2 and project.owner not in members:
         members.insert(0, project.owner)
@@ -84,6 +90,9 @@ def user_levels(user) -> list[int]:
     if user.is_staff:  # админ видит все уровни
         return [2, 3, 4, 5]
     own = TierMember.objects.filter(user=user).aggregate(m=Max("level"))["m"]
+    r = perm.role_def(user)
+    if r and r.tier_level:
+        own = max(own or 0, r.tier_level)
     if own is None:  # менеджер, исполнитель, владелец
         own = 2 if Project.objects.filter(owner=user).exists() else None
     if own is None:

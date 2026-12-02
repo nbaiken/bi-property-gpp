@@ -26,6 +26,7 @@ from .models import (
     Escalation,
     ChecklistItem,
     TierMember,
+    AccessRole,
     fio,
 )
 
@@ -43,10 +44,15 @@ class PersonSerializer(serializers.ModelSerializer):
     role = serializers.CharField(source="profile.role", default=None)
     function = serializers.CharField(source="profile.function.name", default=None)
     function_id = serializers.IntegerField(source="profile.function_id", default=None)
+    can_own = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ["id", "name", "email", "role", "function", "function_id"]
+        fields = ["id", "name", "email", "role", "function", "function_id", "can_own"]
+
+    def get_can_own(self, u):
+        from .permissions import can_create
+        return can_create(u)
 
     def get_name(self, u):
         return user_name(u)
@@ -302,14 +308,49 @@ class ChecklistItemSerializer(serializers.ModelSerializer):
         return user_name(c.done_by)
 
 
+class AccessRoleSerializer(serializers.ModelSerializer):
+    users_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AccessRole
+        fields = ["id", "code", "name", "permissions", "tier_level", "tier_by_directorate", "is_system", "order", "users_count"]
+        read_only_fields = ["code", "is_system", "users_count"]
+
+    def create(self, data):
+        import uuid
+        return AccessRole.objects.create(code=f"role-{uuid.uuid4().hex[:8]}", **data)
+
+    def get_users_count(self, r):
+        return User.objects.filter(profile__role=r.code, is_active=True).count()
+
+    def validate_permissions(self, v):
+        from .rbac import MINIMUM, OPTIONS
+        for k, val in v.items():
+            if k not in OPTIONS or val not in OPTIONS[k]:
+                raise serializers.ValidationError(f"Неизвестное право или значение: {k}={val}")
+        return {**MINIMUM, **v}
+
+    def validate_tier_level(self, v):
+        if v is not None and not 2 <= v <= 5:
+            raise serializers.ValidationError("Тир от 2 до 5.")
+        return v
+
+
+
 class TierMemberSerializer(serializers.ModelSerializer):
     user_name = serializers.SerializerMethodField()
     user_role = serializers.CharField(source="user.profile.role", default=None, read_only=True)
+    user_role_name = serializers.SerializerMethodField()
     directorate_name = serializers.CharField(source="directorate.name", default=None, read_only=True)
 
     class Meta:
         model = TierMember
-        fields = ["id", "level", "user", "user_name", "user_role", "directorate", "directorate_name"]
+        fields = ["id", "level", "user", "user_name", "user_role", "user_role_name", "directorate", "directorate_name"]
+
+    def get_user_role_name(self, m):
+        from .permissions import role_def
+        r = role_def(m.user)
+        return r.name if r else None
 
     def validate_level(self, v):
         if not 2 <= v <= 5:

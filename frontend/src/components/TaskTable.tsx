@@ -101,7 +101,7 @@ export function TaskTable({ project, userId, onChanged }: { project: ProjectDeta
   return (
     <>
       <TaskDrawer task={openTask} onClose={() => setOpenId(null)} onChanged={onChanged} userId={userId}
-        canEdit={!!openTask && canTask(openTask)} canManage={can.manage} canAssign={can.work}
+        canEdit={!!openTask && canTask(openTask)} canManage={can.backdate} canAssign={can.work}
         canBaseline={can.edit_baseline} draft={draft} />
 
       <Group gap="xs" mb="sm">
@@ -206,7 +206,7 @@ export function TaskTable({ project, userId, onChanged }: { project: ProjectDeta
                       </Group>
                       <ChecklistBar t={t} />
                     </Table.Td>
-                    <Table.Td><TaskStateBadge t={t} canEdit={canTask(t)} canReopen={can.manage} userId={userId} onDone={onChanged} /></Table.Td>
+                    <Table.Td><TaskStateBadge t={t} canEdit={canTask(t)} canReopen={can.backdate} userId={userId} onDone={onChanged} /></Table.Td>
                     <Table.Td style={{ whiteSpace: "normal" }}>
                       <Text size="sm" lh={1.2}>{t.assignee_name ?? "—"}</Text>
                       {t.function_name && <Text size="xs" c="dimmed">{t.function_name}</Text>}
@@ -238,7 +238,7 @@ export function TaskTable({ project, userId, onChanged }: { project: ProjectDeta
                                 {!t.done && canTask(t) && <Menu.Item onClick={() => openShift(t, onChanged)}>Перенести срок…</Menu.Item>}
                                 {!t.done && canTask(t) && <Menu.Item color="orange" onClick={() => openRaise(t, onChanged)}>Вынести вопрос на уровень выше…</Menu.Item>}
                                 {can.edit_baseline && <Menu.Item onClick={() => openBaseline(t, draft, onChanged)}>Изменить план…</Menu.Item>}
-                                {!t.done && !draft && can.manage && <Menu.Item onClick={() => openCompleteWithDate(t, onChanged)}>Закрыть с датой…</Menu.Item>}
+                                {!t.done && !draft && can.backdate && <Menu.Item onClick={() => openCompleteWithDate(t, onChanged)}>Закрыть с датой…</Menu.Item>}
                                 {can.work && !t.milestone && <Menu.Item color="red" onClick={() => remove(t)}>Удалить из проекта</Menu.Item>}
                               </>
                             )}

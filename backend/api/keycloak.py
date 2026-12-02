@@ -41,7 +41,8 @@ def _sync_user(claims):
     if middle is not None and user.profile.middle_name != middle:
         user.profile.middle_name = middle
         user.profile.save(update_fields=["middle_name"])
-    role = next((r for r in Role.values if r in roles), None)
+    from projects.models import AccessRole
+    role = next((c for c in AccessRole.objects.values_list("code", flat=True) if c in roles), None)
     if role and user.profile.role != role:
         user.profile.role = role
         user.profile.save(update_fields=["role"])

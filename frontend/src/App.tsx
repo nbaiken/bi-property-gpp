@@ -15,10 +15,9 @@ import {
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
-import { api } from "./api";
 import { useAuth } from "./auth/AuthContext";
 import { Logo } from "./brand/Logo";
-import { ROLE, WORKS_ON_PROJECTS } from "./lib";
+import { api, hasPerm } from "./api";
 
 function Bell() {
   const navigate = useNavigate();
@@ -52,7 +51,6 @@ export default function App() {
     close();
   };
   const at = (p: string) => (p === "/" ? location.pathname === "/" : location.pathname.startsWith(p));
-  const role = user?.role ?? "";
   const name = user?.fio || user?.email;
   // в карточке проекта меню свёрнуто до иконок — больше места под ГПР; кнопка меняет вручную
   const projectView = /^\/projects\/\d+/.test(location.pathname);
@@ -86,7 +84,7 @@ export default function App() {
                   <Text size="sm" fw={600} lh={1.2} visibleFrom="sm">{name}</Text>
                   <Text size="sm" fw={600} hiddenFrom="sm">{user?.first_name || "Меню"}</Text>
                   <Text size="xs" c="dimmed" visibleFrom="sm">
-                    {user?.is_staff ? "Администратор" : ROLE[role as keyof typeof ROLE] ?? ""}
+                    {user?.is_staff ? "Администратор" : user?.role_name ?? ""}
                   </Text>
                 </UnstyledButton>
               </Menu.Target>
@@ -102,28 +100,33 @@ export default function App() {
 
       <AppShell.Navbar p={collapsed ? 8 : "md"}>
         {link("/", "Дашборд", "dashboard")}
-        {(WORKS_ON_PROJECTS.has(role) || user?.is_superuser) && link("/workspace", "Рабочее место", "workspace")}
+        {hasPerm(user, "project_create") && link("/workspace", "Рабочее место", "workspace")}
         {link("/my-tasks", "Мои задачи", "tasks")}
         {link("/tiers", "Доска тиров", "tiers")}
         {link("/projects", "Реестр проектов", "projects")}
-        {(user?.is_staff || role === "dev_director") && (
+        {(hasPerm(user, "catalog_edit") || hasPerm(user, "users_admin") || hasPerm(user, "audit")) && (
           <>
             {collapsed ? <Divider my="sm" /> : (
               <Text size="xs" fw={700} c="dimmed" tt="uppercase" mt="lg" mb={4} px="sm">
                 Администрирование
               </Text>
             )}
-            {user?.is_staff && (
+            {hasPerm(user, "catalog_edit") && (
               <>
                 {link("/admin/templates", "Шаблоны", "templates")}
                 {link("/admin/types", "Типы проектов и паспорт", "types")}
                 {link("/admin/dictionaries", "Справочники", "dictionaries")}
                 {link("/admin/calendar", "Производственный календарь", "calendar")}
-                {link("/admin/users", "Пользователи и роли", "users")}
+              </>
+            )}
+            {hasPerm(user, "users_admin") && (
+              <>
+                {link("/admin/users", "Пользователи", "users")}
+                {link("/admin/roles", "Роли и права", "types")}
                 {link("/admin/tiers", "Тиры: доступ", "tiers")}
               </>
             )}
-            {link("/admin/audit", "Журнал действий", "audit")}
+            {hasPerm(user, "audit") && link("/admin/audit", "Журнал действий", "audit")}
           </>
         )}
         <Tooltip label={collapsed ? "Развернуть меню" : "Свернуть меню"} position="right" withArrow>

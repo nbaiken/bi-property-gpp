@@ -30,7 +30,13 @@ export interface User {
   directorate?: number | null;
   middle_name?: string;
   fio?: string;
+  role_name?: string | null;
+  perms?: Record<string, string>;
 }
+
+/** Право из роли текущего пользователя (scope: none/owner/team/directorate/all, yes/no, read/edit). */
+export const hasPerm = (u: User | null | undefined, key: string) =>
+  !!u?.perms && !["none", "no", "read", undefined].includes(u.perms[key]);
 
 export type Role =
   | "ceo"

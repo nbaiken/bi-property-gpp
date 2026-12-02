@@ -31,7 +31,7 @@ import { useAuth } from "../auth/AuthContext";
 import { Gantt, GanttLegend, type GanttMode } from "../components/Gantt";
 import { HealthBadge, notifyError, notifyOk, PersonSelect, usePeople } from "../components/common";
 import { TaskTable } from "../components/TaskTable";
-import { fmtDate, fmtDateTime, iso, OWNER_ROLES, STAGE, STATUS } from "../lib";
+import { fmtDate, fmtDateTime, iso, STAGE, STATUS } from "../lib";
 import type { Change, ProjectDetail } from "../types";
 
 interface Attachment { id: number; name: string; size: number; uploaded_by_name: string | null; created_at: string }
@@ -95,7 +95,7 @@ function Passport({ p, reload }: { p: ProjectDetail; reload: () => void }) {
         <Card>
           <Group justify="space-between" mb="sm">
             <Title order={5}>Паспорт проекта</Title>
-            {p.can.work && (edit
+            {p.can.edit && (edit
               ? <Group gap="xs"><Button size="xs" variant="default" onClick={() => setEdit(false)}>Отмена</Button><Button size="xs" onClick={save}>Сохранить</Button></Group>
               : <Button size="xs" variant="light" onClick={() => setEdit(true)}>Редактировать</Button>)}
           </Group>
@@ -108,7 +108,7 @@ function Passport({ p, reload }: { p: ProjectDetail; reload: () => void }) {
             <Kv k={`Ключевая веха (${p.key_milestone ?? "—"})`} v={`${fmtDate(p.key_base)} → ${fmtDate(p.key_forecast)}`}
               c={p.gpp_over_days && p.gpp_over_days > 0 ? "red" : undefined} />
             {edit && p.can.manage
-              ? <PersonSelect size="xs" label="Владелец" roles={OWNER_ROLES} value={owner} onChange={setOwner} />
+              ? <PersonSelect size="xs" label="Владелец" owners value={owner} onChange={setOwner} />
               : <Kv k="Владелец" v={p.owner} />}
             {edit
               ? <MultiSelect size="xs" label="Менеджеры" searchable data={people.map((x) => ({ value: String(x.id), label: x.name }))} value={managers} onChange={setManagers} />
@@ -286,7 +286,7 @@ export default function ProjectPage() {
             children: <Text size="sm">План зафиксируется. Дальше менеджеры меняют только прогноз и факт, план — владелец или директор с причиной.</Text>,
             onConfirm: () => act("approve", {}, "График утверждён"),
           })}>Утвердить график</Button>}
-          {(p.can.work || p.can.manage || p.can.archive) && (
+          {(p.can.work || p.can.lifecycle || p.can.archive) && (
             <Menu position="bottom-end">
               <Menu.Target><Button variant="default">Действия</Button></Menu.Target>
               <Menu.Dropdown>
@@ -295,9 +295,9 @@ export default function ProjectPage() {
                 })}>Пересчитать от даты старта…</Menu.Item>}
                 {p.can.work && <Menu.Item onClick={() => act("stage", { stage: p.stage === "prospect" ? "construction" : "prospect" }, "Стадия изменена")}>
                   Стадия → {p.stage === "prospect" ? "Строительство" : "Перспективный"}</Menu.Item>}
-                {p.can.manage && p.status === "active" && <Menu.Item onClick={() => lifecycle("pause", "Приостановить проект")}>Приостановить</Menu.Item>}
-                {p.can.manage && p.status === "paused" && <Menu.Item onClick={() => lifecycle("resume", "Возобновить проект")}>Возобновить</Menu.Item>}
-                {p.can.manage && ["active", "paused"].includes(p.status) && <Menu.Item onClick={() => lifecycle("complete", "Завершить проект")}>Завершить</Menu.Item>}
+                {p.can.lifecycle && p.status === "active" && <Menu.Item onClick={() => lifecycle("pause", "Приостановить проект")}>Приостановить</Menu.Item>}
+                {p.can.lifecycle && p.status === "paused" && <Menu.Item onClick={() => lifecycle("resume", "Возобновить проект")}>Возобновить</Menu.Item>}
+                {p.can.lifecycle && ["active", "paused"].includes(p.status) && <Menu.Item onClick={() => lifecycle("complete", "Завершить проект")}>Завершить</Menu.Item>}
                 {p.can.archive && p.status !== "archived" && <Menu.Item onClick={() => lifecycle("archive", "Отправить в архив")}>В архив</Menu.Item>}
                 {p.can.archive && p.status === "archived" && <Menu.Item onClick={() => lifecycle("unarchive", "Вернуть из архива")}>Из архива</Menu.Item>}
                 {p.status === "draft" && p.can.work && <Menu.Item color="red" onClick={() => modals.openConfirmModal({
