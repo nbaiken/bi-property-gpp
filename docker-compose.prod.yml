@@ -51,6 +51,22 @@ services:
     depends_on:
       - backend
 
+  # HTTPS с автоматическим сертификатом Let's Encrypt: --profile https, DOMAIN в .env,
+  # а фронтенд тогда не на 80 порту хоста: HTTP_PORT=127.0.0.1:8080.
+  caddy:
+    profiles: ["https"]
+    image: caddy:2
+    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to frontend:80
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddydata:/data
+    restart: unless-stopped
+    depends_on:
+      - frontend
+
 volumes:
   pgdata:
   s3data:
+  caddydata:
