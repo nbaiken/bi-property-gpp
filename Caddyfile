@@ -1,0 +1,5 @@
+# HTTPS для боевого запуска (docker-compose.prod.yml, профиль https).
+# DOMAIN в .env — один адрес или несколько через запятую с пробелом.
+{$DOMAIN:localhost} {
+	reverse_proxy frontend:80
+}
