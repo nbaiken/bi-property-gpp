@@ -25,7 +25,27 @@ export interface User {
   is_staff: boolean;
   is_superuser?: boolean;
   date_joined?: string;
+  role?: Role | null;
+  function?: string | number | null;
+  directorate?: number | null;
+  middle_name?: string;
+  fio?: string;
+  role_name?: string | null;
+  perms?: Record<string, string>;
 }
+
+/** Право из роли текущего пользователя (scope: none/owner/team/directorate/all, yes/no, read/edit). */
+export const hasPerm = (u: User | null | undefined, key: string) =>
+  !!u?.perms && !["none", "no", "read", undefined].includes(u.perms[key]);
+
+export type Role =
+  | "ceo"
+  | "dev_director"
+  | "region_director"
+  | "region_dev_director"
+  | "dev_head"
+  | "dev_manager"
+  | "executor";
 
 export interface HealthResponse {
   status: string;
@@ -36,7 +56,17 @@ function rawFetch(path: string, init: RequestInit = {}): Promise<Response> {
   return fetch(`${API_BASE}${path}`, { credentials: "include", ...init });
 }
 
+// В режиме Keycloak токен обновляет keycloak-js (см. auth/keycloak.ts).
+let externalRefresh: (() => Promise<string | null>) | null = null;
+export function setExternalRefresh(fn: (() => Promise<string | null>) | null): void {
+  externalRefresh = fn;
+}
+
 async function refreshAccess(): Promise<boolean> {
+  if (externalRefresh) {
+    accessToken = await externalRefresh();
+    return Boolean(accessToken);
+  }
   const res = await rawFetch("/api/auth/refresh/", { method: "POST" });
   if (!res.ok) return false;
   const data = await res.json();
@@ -55,7 +85,7 @@ export async function apiFetch(
 ): Promise<Response> {
   const headers = new Headers(init.headers);
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
-  if (init.body && !headers.has("Content-Type")) {
+  if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -77,7 +107,9 @@ async function asJson<T>(res: Response): Promise<T> {
     }
     throw new Error(detail);
   }
-  return res.json();
+  // 204 и пустое тело — успешные действия без данных (поднять вопрос, отметить прочитанным…)
+  const text = await res.text();
+  return (text ? JSON.parse(text) : null) as T;
 }
 
 // --- Auth ---
@@ -90,6 +122,18 @@ export async function login(email: string, password: string): Promise<void> {
   });
   const data = await asJson<{ access: string }>(res);
   accessToken = data.access;
+}
+
+/** Сообщение об ошибке DRF в читаемом виде. */
+export function errorText(err: unknown): string {
+  if (!(err instanceof Error)) return "Произошла ошибка";
+  try {
+    const body = JSON.parse(err.message);
+    const vals = Object.values(body).flat();
+    return vals.map(String).join(" ") || err.message;
+  } catch {
+    return err.message;
+  }
 }
 
 export async function logout(): Promise<void> {
@@ -123,6 +167,10 @@ export interface UserInput {
   is_active?: boolean;
   is_staff?: boolean;
   password?: string;
+  role?: Role;
+  function?: number | null;
+  directorate?: number | null;
+  middle_name?: string;
 }
 
 export async function listUsers(): Promise<User[]> {
@@ -152,3 +200,53 @@ export async function deleteUser(id: number): Promise<void> {
 export async function getHealth(): Promise<HealthResponse> {
   return asJson<HealthResponse>(await apiFetch("/api/health/"));
 }
+
+export interface AuthConfig {
+  mode: "local" | "keycloak";
+  keycloak: { url: string; realm: string; clientId: string } | null;
+}
+
+export async function getAuthConfig(): Promise<AuthConfig> {
+  try {
+    return await asJson<AuthConfig>(await rawFetch("/api/auth/config/"));
+  } catch {
+    return { mode: "local", keycloak: null };
+  }
+}
+
+// --- Общие хелперы для остального API ---
+
+export const api = {
+  get: async <T>(path: string) => asJson<T>(await apiFetch(`/api${path}`)),
+  post: async <T>(path: string, body?: unknown) =>
+    asJson<T>(await apiFetch(`/api${path}`, { method: "POST", body: JSON.stringify(body ?? {}) })),
+  patch: async <T>(path: string, body: unknown) =>
+    asJson<T>(await apiFetch(`/api${path}`, { method: "PATCH", body: JSON.stringify(body) })),
+  del: async (path: string) => {
+    const res = await apiFetch(`/api${path}`, { method: "DELETE" });
+    if (!res.ok) await asJson(res);
+  },
+  upload: async <T>(path: string, file: File, extra: Record<string, string> = {}) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    Object.entries(extra).forEach(([k, v]) => fd.append(k, v));
+    const res = await apiFetch(`/api${path}`, { method: "POST", body: fd });
+    return res.status === 204 ? (null as T) : asJson<T>(res);
+  },
+  /** Скачать файл с авторизацией и отдать браузеру. */
+  download: async (path: string, name: string) => {
+    const res = await apiFetch(`/api${path}`);
+    if (!res.ok) throw new Error("Не удалось скачать файл");
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+  /** Картинка с авторизацией → object URL (или null). */
+  blobUrl: async (path: string) => {
+    const res = await apiFetch(`/api${path}`);
+    return res.ok ? URL.createObjectURL(await res.blob()) : null;
+  },
+};

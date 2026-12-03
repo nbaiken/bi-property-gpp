@@ -1,0 +1,74 @@
+# Боевой запуск: код в образах, gunicorn + nginx, без проброса БД наружу.
+#   cp .env.example .env  # задайте SECRET_KEY, DEBUG=False, ALLOWED_HOSTS, пароли, S3, DEMO_IMPORT=0
+#   docker compose -f docker-compose.prod.yml up -d --build
+# Файлы — во внешний S3 (S3_ENDPOINT_URL/S3_BUCKET/ключи в .env). Локальное
+# хранилище s3 ниже нужно только если своего S3 нет: --profile local-s3.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-app}
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-app} -d ${POSTGRES_DB:-app}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  s3:
+    profiles: ["local-s3"]
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY}
+    volumes:
+      - s3data:/data
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    command: sh -c "python manage.py collectstatic --noinput && gunicorn config.wsgi:application -b 0.0.0.0:8000 -w 3 --timeout 120"
+    env_file: .env
+    environment:
+      POSTGRES_HOST: db
+      DEBUG: "False"
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    restart: unless-stopped
+    depends_on:
+      - backend
+
+  # HTTPS с автоматическим сертификатом Let's Encrypt: --profile https, DOMAIN в .env,
+  # а фронтенд тогда не на 80 порту хоста: HTTP_PORT=127.0.0.1:8080.
+  caddy:
+    profiles: ["https"]
+    image: caddy:2
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+    restart: unless-stopped
+    depends_on:
+      - frontend
+
+volumes:
+  pgdata:
+  s3data:
+  caddydata:

@@ -1,0 +1,115 @@
+body {
+  background: #f5f6fa;
+}
+
+/* Таблицы с датами — цифры одной ширины */
+.num,
+.mantine-Table-td {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap; /* даты не переносим; длинные названия задач переносятся явно */
+}
+
+.row-late td {
+  background: #fff5f5;
+}
+.row-done td {
+  background: #f3fbf6;
+  color: var(--mantine-color-dimmed);
+}
+.row-phase td {
+  background: #eef0fa;
+  font-weight: 600;
+  cursor: pointer;
+}
+.row-deleted td {
+  text-decoration: line-through;
+  color: var(--mantine-color-dimmed);
+}
+.clickable {
+  cursor: pointer;
+}
+.gantt text {
+  font-family: Montserrat, sans-serif;
+}
+
+/* Колонка «Готово» в ГПР всегда видна у правого края */
+.col-done {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: var(--mantine-color-body);
+  box-shadow: -6px 0 8px -6px rgba(30, 30, 79, 0.18);
+}
+.row-late td.col-done { background: #fff5f5; }
+.row-done td.col-done { background: #f3fbf6; }
+
+/* бейджи в таблицах не обрезаем */
+.mantine-Table-td .mantine-Badge-root {
+  max-width: none;
+  flex-shrink: 0;
+  overflow: visible;
+}
+.mantine-Table-td .mantine-Badge-label {
+  overflow: visible;
+}
+
+/* Горизонтальная прокрутка таблиц: полоса видна всегда */
+.hscroll {
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: auto;
+  scrollbar-color: #b2badf #eef0fa;
+  padding-bottom: 4px;
+}
+.hscroll::-webkit-scrollbar { height: 10px; }
+.hscroll::-webkit-scrollbar-track { background: #eef0fa; border-radius: 6px; }
+.hscroll::-webkit-scrollbar-thumb { background: #b2badf; border-radius: 6px; }
+.hscroll::-webkit-scrollbar-thumb:hover { background: #8893cf; }
+
+/* ГПР: статусы строк */
+.row-overdue td { background: #fff5f5; }
+.row-overdue td:first-child { box-shadow: inset 3px 0 0 var(--mantine-color-red-6); }
+.row-active td:first-child { box-shadow: inset 3px 0 0 var(--mantine-color-royal-6); }
+.row-overdue td.col-done { background: #fff5f5; }
+.task-link { cursor: pointer; }
+.task-link:hover { color: var(--mantine-color-indigo-6); text-decoration: underline; }
+
+/* Канбан «Мои задачи» */
+.kanban-col {
+  background: #eef0fa;
+  border-radius: 14px;
+  padding: 12px;
+  min-height: 300px;
+  border: 2px dashed transparent;
+  transition: border-color 0.15s, background 0.15s;
+}
+.kanban-over {
+  border-color: var(--mantine-color-indigo-4);
+  background: #e3e7f8;
+}
+.kanban-card {
+  cursor: pointer;
+  transition: box-shadow 0.15s, transform 0.15s;
+}
+.kanban-card:hover {
+  box-shadow: 0 6px 18px rgba(30, 30, 79, 0.12);
+  transform: translateY(-1px);
+}
+.kanban-card[draggable="true"] { cursor: grab; }
+
+.hscroll-tall {
+  max-height: calc(100vh - 220px);
+  min-height: 320px;
+  overflow-y: auto;
+}
+.hscroll-tall::-webkit-scrollbar { width: 10px; }
+.hscroll-tall thead { z-index: 3; }
+.kanban-lane { background: #f8f9fd; }
+.kanban-lane .kanban-col { min-height: 80px; padding: 8px; }
+.kanban-head { padding: 0 12px; }
+
+/* ГПР: двухуровневая шапка план/факт/прогноз */
+.gpr thead th { vertical-align: middle; }
+
+.comment-cell { border-radius: 6px; padding: 2px 4px; margin: -2px -4px; }
+.comment-cell:hover { background: var(--mantine-color-indigo-0); }

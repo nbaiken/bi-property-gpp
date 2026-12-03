@@ -1,51 +1,41 @@
 import { createTheme, type MantineColorsTuple } from "@mantine/core";
-import tokens from "@bi-education/design-system/tokens.json";
 
-// Brand theme is derived entirely from the design-system tokens package.
-// Updating colors/fonts/radii means bumping @bi-education/design-system and
-// running `npm update` — no edits here. The 10-step scales map 1:1 onto
-// Mantine color tuples.
-const asTuple = (scale: string[]) => scale as unknown as MantineColorsTuple;
+// Цифровая палитра брендбука BI Group (раздел 3.13):
+// #27348B — цвет лого (основной), #1E1E4F — тёмный, #0922D6 — акцентный синий,
+// #6767DB — фиолетовый, #4989E8 — голубой, #FBD1BA — персиковый акцент.
+// Шрифт: Gotham платный, в вебе — Montserrat (тоже из брендбука).
+export const brand = {
+  indigo: "#27348B",
+  navy: "#1E1E4F",
+  blue: "#0922D6",
+  violet: "#6767DB",
+  sky: "#4989E8",
+  peach: "#FBD1BA",
+};
+
+const indigo: MantineColorsTuple = [
+  "#eef0fa", "#dadeef", "#b2badf", "#8893cf", "#6572c2", "#4f5dba",
+  "#27348b", "#212c77", "#1b2463", "#141b4f",
+];
+const royal: MantineColorsTuple = [
+  "#e8ebff", "#cdd3ff", "#9aa5fd", "#6474fb", "#3a4cf9", "#1d34f8",
+  "#0922d6", "#0619b0", "#04138c", "#020d69",
+];
+const peach: MantineColorsTuple = [
+  "#fff3ec", "#fde5d8", "#fbd1ba", "#f6b38f", "#f2986b", "#ef8753",
+  "#ee7d45", "#d46a36", "#bd5d2e", "#a54f24",
+];
 
 export const theme = createTheme({
-  primaryColor: "brand",
-  // index 6 of the indigo scale is #27348b — the BI logo mark color.
-  primaryShade: { light: 6, dark: 6 },
-  colors: {
-    brand: asTuple(tokens.colors.indigo),
-    royal: asTuple(tokens.colors.royal),
-    slate: asTuple(tokens.colors.slate),
-  },
-  white: "#ffffff",
-  black: tokens.colors.slate[9],
-
-  fontFamily: tokens.fonts.sans, // Montserrat (replaced Gotham in v1.1.0)
-  headings: {
-    fontFamily: tokens.fonts.display, // Montserrat display
-    fontWeight: "800",
-  },
-
+  primaryColor: "indigo",
+  primaryShade: { light: 6, dark: 4 },
+  colors: { indigo, royal, peach },
+  black: brand.navy,
+  fontFamily: "Montserrat, 'Segoe UI', Roboto, Arial, sans-serif",
+  headings: { fontFamily: "Montserrat, 'Segoe UI', Roboto, Arial, sans-serif", fontWeight: "700" },
   defaultRadius: "md",
-  radius: {
-    xs: tokens.radius.xs,
-    sm: tokens.radius.sm,
-    md: tokens.radius.md,
-    lg: tokens.radius.lg,
-    xl: tokens.radius.xl,
-  },
-
-  // Cool, indigo-tinted elevation (never harsh black).
-  shadows: {
-    xs: tokens.shadows.xs,
-    sm: tokens.shadows.sm,
-    md: tokens.shadows.md,
-    lg: tokens.shadows.lg,
-    xl: tokens.shadows.xl,
-  },
-
   components: {
-    // Brand buttons are pills; brand cards are ~16px (lg).
     Button: { defaultProps: { radius: "xl" } },
-    Card: { defaultProps: { radius: "lg" } },
+    Card: { defaultProps: { radius: "lg", withBorder: true } },
   },
 });

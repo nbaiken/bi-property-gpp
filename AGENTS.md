@@ -5,11 +5,15 @@ consistent with the patterns described here.
 
 ## Overview
 
-Monorepo with three Docker Compose services:
+BI Property project-management tool (templates → auto-scheduled projects,
+roles, dashboard). Docker Compose services:
 
-- **backend** — Django 5 + Django REST Framework, JWT auth. Code in `backend/`.
+- **backend** — Django 5 + DRF. `api/` = auth/users, `projects/` = everything
+  domain (catalogs, templates, projects, scheduling, permissions).
 - **frontend** — React 19 + TypeScript (Vite) + Mantine 9. Code in `frontend/`.
 - **db** — Postgres 17.
+- **s3** — RustFS (S3-compatible; MinIO images are no longer on Docker Hub).
+- **keycloak** — only with `--profile keycloak`, for testing `AUTH_MODE=keycloak`.
 
 The frontend dev server proxies `/api/*` to the backend (service name
 `backend`). State lives in the `pgdata` named volume.
@@ -32,11 +36,21 @@ docker compose logs <service>     # backend | frontend | db
   `docker compose up -d --build --force-recreate --renew-anon-volumes frontend`
 - After adding a **backend** dependency (`requirements.txt`), rebuild backend.
 
-Ports on the host: frontend `3000`, backend `8000`, Postgres `5432`.
+Ports on the host (see `.env`): frontend `3100`, backend `8100`, Postgres
+`5433`, S3 `9100`/`9101`, Keycloak `8180` — shifted because another local stack
+uses the defaults. The backend entrypoint runs migrate, `seed`, `ensure_bucket`,
+`create_admin` and (with `DEMO_IMPORT=1`) `import_portfolio`.
 
 ## Backend conventions
 
-- Single app `api/`. Endpoints registered in `backend/api/urls.py`.
+- Apps: `api/` (auth, users) and `projects/` (domain). Domain endpoints in
+  `backend/projects/urls.py`.
+- Business rules live in `projects/services.py` (never in views); role checks
+  in `projects/permissions.py`; date math is pure in `projects/scheduling.py`
+  and covered by `projects/tests/` — run them after touching scheduling.
+- Durations are working days (`CalendarDay` overrides Mon–Fri). Cascades only
+  push successors later; imported project dates must never change on import.
+- Every date/status change goes through `services.log(...)` (ChangeLog).
 - Auth uses `djangorestframework-simplejwt`. Login is by **email** via
   `EmailTokenObtainPairSerializer` (`backend/api/auth.py`) on top of the
   built-in `auth.User` (no custom user model). `username` is kept equal to the
@@ -63,9 +77,17 @@ Ports on the host: frontend `3000`, backend `8000`, Postgres `5432`.
   token, sends credentials (refresh cookie), and retries once on 401 after a
   silent refresh. Add new API functions there.
 - UI text is in Russian — match the existing language.
+- Brand: `src/theme.ts` (BI Group digital palette, Montserrat) and
+  `src/brand/Logo.tsx`. The private `@bi-education/design-system` package is
+  not used. Light theme only.
+- Domain types in `src/types.ts`, formatting/labels in `src/lib.ts`; use
+  `api.get/post/patch/del/upload/download` from `src/api.ts`.
 
 ## Gotchas
 
+- Windows checkout: keep LF line endings (`.gitattributes`). A CRLF
+  `backend/entrypoint.sh` fails with "no such file or directory". When editing
+  files from Python on Windows, write with `newline="\n"`.
 - `POSTGRES_HOST` must be `db` inside Docker (set in compose) and `localhost`
   for non-Docker local runs; compose `environment` overrides `.env`.
 - `ALLOWED_HOSTS` must include `backend` (the proxy uses that Host header).
@@ -75,8 +97,8 @@ Ports on the host: frontend `3000`, backend `8000`, Postgres `5432`.
 
 - Backend: hit endpoints with `curl` against `http://localhost:8000` or the DRF
   browsable API.
-- Frontend: the dev server is at `http://localhost:3000`. Auth flow to check:
-  login → dashboard → `/users` (as admin) → logout.
+- Frontend: `http://localhost:3100`. Check with demo users per role (see
+  README): manager closes a task, owner approves a draft, admin edits a template.
 
 ## Conventions for changes
 
