@@ -22,9 +22,14 @@ export default function ProjectsPage() {
     <Stack>
       <Group justify="space-between">
         <Title order={2}>Реестр проектов</Title>
-        {hasPerm(user, "project_create") && (
-          <Button onClick={() => navigate("/projects/new")}>+ Новый проект</Button>
-        )}
+        <Group gap="xs">
+          <Button variant="default" onClick={() => api.download("/projects/export/", "Сроки проектов.xlsx").catch(notifyError)}>
+            Выгрузить сроки в Excel
+          </Button>
+          {hasPerm(user, "project_create") && (
+            <Button onClick={() => navigate("/projects/new")}>+ Новый проект</Button>
+          )}
+        </Group>
       </Group>
       <Group>
         <TextInput placeholder="Поиск: название, город, владелец" value={q} onChange={(e) => setQ(e.currentTarget.value)} w={340} />

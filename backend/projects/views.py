@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from django.contrib.auth import get_user_model
 from django.db.models import Count, Max, OuterRef, Prefetch, Q, Subquery, Value
 from django.db.models.functions import Concat
-from django.http import FileResponse
+from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
@@ -15,7 +15,7 @@ from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 
 from . import permissions as perm
-from . import escalations, services, summary
+from . import escalations, excel, services, summary
 from .models import (
     Attachment,
     CalendarDay,
@@ -88,6 +88,17 @@ def _date(v, field):
 # --- Справочники (читать всем, менять админу) ------------------------------------
 
 
+def _xlsx_response(wb, filename):
+    from io import BytesIO
+    from urllib.parse import quote
+
+    buf = BytesIO()
+    wb.save(buf)
+    resp = HttpResponse(buf.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    resp["Content-Disposition"] = f"attachment; filename*=UTF-8''{quote(filename)}"
+    return resp
+
+
 class _Catalog(viewsets.ModelViewSet):
     permission_classes = [perm.IsStaffOrReadOnly]
 
@@ -154,6 +165,24 @@ class TemplateViewSet(_Catalog):
         if self.action == "preview":  # превью нужно мастеру проекта, не только админу
             return [IsAuthenticated()]
         return super().get_permissions()
+
+    @action(detail=False, methods=["get"])
+    def export(self, request):
+        """Все шаблоны одним Excel для правки (обратно — import)."""
+        return _xlsx_response(excel.templates_workbook(), "Шаблоны ГПР.xlsx")
+
+    @action(detail=False, methods=["post"], url_path="import", parser_classes=[MultiPartParser])
+    def import_xlsx(self, request):
+        """Загрузка «Шаблоны ГПР.xlsx»; dry_run=1 — только проверить и показать изменения."""
+        f = request.FILES.get("file")
+        if not f:
+            raise ValidationError({"file": "Файл не передан."})
+        dry = request.query_params.get("dry_run") == "1"
+        res = excel.import_templates(f, dry_run=dry)
+        if not dry and not res["errors"]:
+            services.log(None, request.user, "Шаблоны загружены из Excel",
+                         ", ".join(f"{t['template']}: +{t['added']} ~{t['updated']} −{t['deleted']}" for t in res["templates"]))
+        return Response(res, status=400 if res["errors"] else 200)
 
     def get_queryset(self):
         qs = _template_qs()
@@ -338,6 +367,12 @@ class ProjectViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Удалить можно только черновик. Остальные проекты — в архив.")
         p.delete()
         return Response(status=204)
+
+    @action(detail=False, methods=["get"])
+    def export(self, request):
+        """Сроки всех видимых пользователю проектов в Excel."""
+        qs = self.get_queryset().exclude(status=Project.Status.ARCHIVED)
+        return _xlsx_response(excel.projects_workbook(qs), "Сроки проектов.xlsx")
 
     @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):
