@@ -35,9 +35,22 @@ class TemplateExcelTests(TestCase):
         link = TemplateLink.objects.get()
         self.assertEqual((link.pred_id, link.succ_id, link.type, link.lag), (self.a.id, self.b.id, "SS", 3))
 
+    def test_each_template_on_own_sheet(self):
+        tpl2 = Template.objects.create(project_type=self.type, name="Продажа: [мини]")
+        ph = TemplatePhase.objects.create(template=tpl2, name="Старт", order=0)
+        TemplateTask.objects.create(phase=ph, code="S-1", name="Старт", duration=1, order=0)
+        wb = templates_workbook()
+        self.assertEqual(wb.sheetnames, ["Инструкция", "Продажа — база", "Продажа   мини", "Справочники"])
+        wb["Продажа   мини"]["G2"] = 4
+        res = import_templates(to_file(wb))
+        self.assertEqual(res["errors"], [])
+        self.assertEqual(sorted((t["updated"]) for t in res["templates"]), [0, 1])
+        wb["Продажа   мини"]["G2"] = "x"
+        self.assertTrue(any("Лист «Продажа   мини», строка 2" in e for e in import_templates(to_file(wb))["errors"]))
+
     def test_edits_apply_and_dry_run_does_not(self):
         wb = templates_workbook()
-        ws = wb["Шаблоны"]
+        ws = wb.worksheets[1]
         ws["G3"] = 15                    # длительность IRD-02
         ws["J3"] = "IRD-01 -2"           # связь: после окончания с нахлёстом
         ws.append(["Продажа — база", "Продажа", "Сбор ИРД", "ИРД", "IRD-03", "ТУ", 7, "ГИП", "", "IRD-02", None])
@@ -56,7 +69,7 @@ class TemplateExcelTests(TestCase):
 
     def test_deleted_row_removes_task_and_new_template_is_created(self):
         wb = templates_workbook()
-        ws = wb["Шаблоны"]
+        ws = wb.worksheets[1]
         ws.delete_rows(3)  # IRD-02
         ws.append(["Новый шаблон", "Продажа", "Фаза 1", "", "N-1", "Первая", 3, "", "", "", None])
         res = import_templates(to_file(wb))
@@ -66,7 +79,7 @@ class TemplateExcelTests(TestCase):
 
     def test_errors_change_nothing(self):
         wb = templates_workbook()
-        ws = wb["Шаблоны"]
+        ws = wb.worksheets[1]
         ws["G2"] = "пять"
         ws["J2"] = "IRD-02"  # вместе с IRD-02 ← IRD-01 дало бы цикл, но сначала ошибка длительности
         ws["J3"] = "NOPE-1"
@@ -78,7 +91,7 @@ class TemplateExcelTests(TestCase):
 
     def test_cycle_is_reported(self):
         wb = templates_workbook()
-        wb["Шаблоны"]["J2"] = "IRD-02"
+        wb.worksheets[1]["J2"] = "IRD-02"
         res = import_templates(to_file(wb))
         self.assertTrue(any("цикл" in e for e in res["errors"]))
         self.assertEqual(TemplateLink.objects.count(), 1)  # связи не тронуты

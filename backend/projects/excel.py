@@ -130,15 +130,17 @@ def templates_workbook():
     wb = Workbook()
     guide = wb.active
     guide.title = "Инструкция"
-    ws = wb.create_sheet("Шаблоны")
-    ref = wb.create_sheet("Справочники")
-
     heads = ["Шаблон", "Тип проекта", "Фаза", "Группа на дорожной карте", "Код", "Задача",
              "Длительность, раб. дн.", "Функция (ответственный)", "Веха (КТ)", "Зависит от", "ID задачи"]
-    sheet(ws, heads, [34, 12, 26, 24, 10, 52, 12, 26, 9, 30, 9])
     tpls = (Template.objects.select_related("project_type").prefetch_related("phases__tasks__pred_links")
-            .annotate(n=Count("phases__tasks")).filter(n__gt=0))
-    for tpl in tpls:
+            .annotate(n=Count("phases__tasks")).filter(n__gt=0).order_by("project_type__name", "name"))
+    used, sheets = {"инструкция", "справочники"}, []
+    for tpl in tpls or [None]:
+        ws = wb.create_sheet(_sheet_title(tpl.name, used) if tpl else "Шаблоны")
+        sheets.append(ws)
+        sheet(ws, heads, [34, 12, 26, 24, 10, 52, 12, 26, 9, 30, 9])
+        if not tpl:
+            continue
         tasks = [t for ph in tpl.phases.all() for t in ph.tasks.all()]
         code = {t.id: t.code or f"#{t.id}" for t in tasks}
         for ph in tpl.phases.all():
@@ -150,10 +152,10 @@ def templates_workbook():
                 ws.append([tpl.name, tpl.project_type.name, ph.name, ph.group, t.code, t.name, t.duration,
                            t.function.name if t.function else "", t.milestone.code if t.milestone else "",
                            "; ".join(deps), t.id])
-    style_rows(ws, wrap_cols=(6,))
-    for row in ws.iter_rows(min_row=2):
-        row[10].fill = LOCK  # ID — служебный
-    last = ws.max_row
+        style_rows(ws, wrap_cols=(6,))
+        for row in ws.iter_rows(min_row=2):
+            row[10].fill = LOCK  # ID — служебный
+    ref = wb.create_sheet("Справочники")
 
     # справочники для выпадающих списков
     lists = [("Типы проектов", [t.name for t in ProjectType.objects.all()]),
@@ -166,27 +168,30 @@ def templates_workbook():
         for j, v in enumerate(vals, 2):
             ref.cell(row=j, column=i, value=v).font = Font(name=FONT)
     n_types, n_fn, n_ms = (len(v) + 1 for _, v in lists[:3])
-    for col, rng, msg in (("B", f"Справочники!$A$2:$A${n_types}", "Тип из справочника"),
-                          ("H", f"Справочники!$B$2:$B${n_fn}", "Функция из справочника"),
-                          ("I", f"Справочники!$C$2:$C${n_ms}", "КТ1…КТ9 или пусто")):
-        dv = DataValidation(type="list", formula1=rng, allow_blank=True, showErrorMessage=True, errorTitle="Нет в справочнике", error=msg)
-        dv.add(f"{col}2:{col}{last + 300}")
-        ws.add_data_validation(dv)
-    dur = DataValidation(type="whole", operator="between", formula1="1", formula2="2000", showErrorMessage=True,
-                         error="Целое число рабочих дней от 1")
-    dur.add(f"G2:G{last + 300}")
-    ws.add_data_validation(dur)
+    for ws in sheets:
+        last = ws.max_row
+        for col, rng, msg in (("B", f"Справочники!$A$2:$A${n_types}", "Тип из справочника"),
+                              ("H", f"Справочники!$B$2:$B${n_fn}", "Функция из справочника"),
+                              ("I", f"Справочники!$C$2:$C${n_ms}", "КТ1…КТ9 или пусто")):
+            dv = DataValidation(type="list", formula1=rng, allow_blank=True, showErrorMessage=True, errorTitle="Нет в справочнике", error=msg)
+            dv.add(f"{col}2:{col}{last + 300}")
+            ws.add_data_validation(dv)
+        dur = DataValidation(type="whole", operator="between", formula1="1", formula2="2000", showErrorMessage=True,
+                             error="Целое число рабочих дней от 1")
+        dur.add(f"G2:G{last + 300}")
+        ws.add_data_validation(dur)
 
     text = [
         ("Шаблоны ГПР — правка коллегами", True),
         (f"Выгрузка из Property GPP · {timezone.localtime():%d.%m.%Y %H:%M}", False),
         ("", False),
-        ("Что можно менять (лист «Шаблоны»):", True),
+        ("Каждый шаблон — на своём листе. Что можно менять:", True),
         ("• Задача, Фаза, Группа, Длительность (рабочие дни), Функция, Веха, Зависит от — правьте прямо в ячейках.", False),
         ("• Порядок задач = порядок строк: чтобы переставить задачу, переместите строку внутри своей фазы.", False),
         ("• Новая задача — новая строка с тем же «Шаблон» и «Фаза»; ID задачи оставьте пустым, Код придумайте уникальный в шаблоне.", False),
         ("• Удалить задачу — удалите строку.", False),
-        ("• Новый шаблон — строки с новым названием в столбце «Шаблон» и типом проекта.", False),
+        ("• Новый шаблон — скопируйте лист и впишите новое название в столбец «Шаблон» и тип проекта; ID задач очистите.", False),
+        ("• Лист, удалённый из файла, при загрузке не трогает свой шаблон.", False),
         ("• Не меняйте столбец «ID задачи» (серый) — по нему задача узнаётся при загрузке.", False),
         ("• Тип проекта, Функция и Веха выбираются из списка (лист «Справочники»).", False),
         ("", False),
@@ -255,25 +260,28 @@ def import_templates(fileobj, dry_run=False) -> dict:
         wb = load_workbook(fileobj, data_only=True)
     except Exception:  # noqa: BLE001
         return {"errors": ["Не удалось прочитать файл — нужен .xlsx из выгрузки «Шаблоны ГПР»."]}
-    if "Шаблоны" not in wb.sheetnames:
-        return {"errors": ["В файле нет листа «Шаблоны»."]}
-    ws = wb["Шаблоны"]
-    head = [_s(c.value) for c in ws[1]]
-    missing = [h for h in COLS if h not in head]
-    if missing:
-        return {"errors": [f"Нет столбцов: {', '.join(missing)}. Возьмите свежую выгрузку."]}
-    idx = {COLS[h]: head.index(h) for h in COLS}
+    # листы шаблонов — все, где есть нужная шапка («Инструкция» и «Справочники» её не имеют)
+    data = [(ws, [_s(c.value) for c in ws[1]]) for ws in wb.worksheets if ws.max_row >= 1]
+    data = [(ws, head) for ws, head in data if "Шаблон" in head and "ID задачи" in head]
+    if not data:
+        return {"errors": ["В файле нет листов шаблонов — нужен .xlsx из выгрузки «Шаблоны ГПР»."]}
+    for ws, head in data:
+        missing = [h for h in COLS if h not in head]
+        if missing:
+            return {"errors": [f"Лист «{ws.title}»: нет столбцов {', '.join(missing)}. Возьмите свежую выгрузку."]}
 
     types = {t.name: t for t in ProjectType.objects.all()}
     fns = {f.name: f for f in Function.objects.all()}
     mss = {m.code: m for m in Milestone.objects.all()}
     errors, groups = [], {}
-    for n, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+    rows = [(ws.title, n, row, {COLS[h]: head.index(h) for h in COLS})
+            for ws, head in data for n, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2)]
+    for title, n, row, idx in rows:
         if all(_s(v) == "" for v in row):
             continue
         r = {k: row[i] if i < len(row) else None for k, i in idx.items()}
-        r["row"] = n
-        err = lambda msg: errors.append(f"Строка {n}: {msg}")  # noqa: E731
+        r["row"] = f"Лист «{title}», строка {n}"
+        err = lambda msg: errors.append(f"Лист «{title}», строка {n}: {msg}")  # noqa: E731
         for k, label in (("template", "Шаблон"), ("type", "Тип проекта"), ("phase", "Фаза"), ("name", "Задача")):
             if not _s(r[k]):
                 err(f"не заполнено «{label}»")
@@ -313,12 +321,12 @@ def import_templates(fileobj, dry_run=False) -> dict:
         own = set(TemplateTask.objects.filter(phase__template=tpl).values_list("id", flat=True)) if tpl else set()
         for r in rows:
             if r["id"] and r["id"] not in own:
-                errors.append(f"Строка {r['row']}: ID {r['id']} не из шаблона «{name}» — очистите ячейку, если это новая задача")
+                errors.append(f"{r['row']}: ID {r['id']} не из шаблона «{name}» — очистите ячейку, если это новая задача")
             for code, _, _ in r["deps_parsed"] or []:
                 if code not in codes:
-                    errors.append(f"Строка {r['row']}: «Зависит от» ссылается на код «{code}», которого нет в шаблоне «{name}»")
+                    errors.append(f"{r['row']}: «Зависит от» ссылается на код «{code}», которого нет в шаблоне «{name}»")
                 elif code == _s(r["code"]):
-                    errors.append(f"Строка {r['row']}: задача не может зависеть от самой себя")
+                    errors.append(f"{r['row']}: задача не может зависеть от самой себя")
         if not errors:  # циклы — только когда ссылки корректны
             pos = {_s(r["code"]): i for i, r in enumerate(rows) if _s(r["code"])}
             items = [Item(i, 1, i) for i in range(len(rows))]
