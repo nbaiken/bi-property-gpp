@@ -1,5 +1,16 @@
 # HTTPS для боевого запуска (docker-compose.prod.yml, профиль https).
 # DOMAIN в .env — один адрес или несколько через запятую с пробелом.
 {$DOMAIN:localhost} {
+	# Админка Django снаружи не нужна: всё администрирование — в самом приложении.
+	respond /admin* 404
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
 	reverse_proxy frontend:80
 }

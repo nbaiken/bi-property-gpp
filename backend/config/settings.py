@@ -146,7 +146,16 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+    # Лимит попыток входа с одного IP (LoginView.throttle_scope).
+    "DEFAULT_THROTTLE_RATES": {"login": os.environ.get("LOGIN_RATE", "10/min")},
+    # Сколько прокси перед бэкендом добавляют X-Forwarded-For (в бою Caddy + nginx = 2),
+    # иначе все клиенты видны с одного адреса прокси.
+    "NUM_PROXIES": int(os.environ["NUM_PROXIES"]) if os.environ.get("NUM_PROXIES") else None,
 }
+
+# Файловый кэш общий для всех процессов gunicorn — счётчики лимита входа не делятся на воркеры.
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+                      "LOCATION": "/tmp/django_cache"}}
 
 # JWT: access_token is a short-lived JWT sent in the response body; the
 # refresh_token is a longer-lived JWT stored in an httpOnly cookie (see below).
