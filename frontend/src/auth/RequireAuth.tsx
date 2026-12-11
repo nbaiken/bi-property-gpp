@@ -1,5 +1,6 @@
 import { Center, Loader } from "@mantine/core";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { hasPerm } from "../api";
 import { useAuth } from "./AuthContext";
 
 function FullPageLoader() {
@@ -26,6 +27,6 @@ export function RequireAdmin() {
 
   if (loading) return <FullPageLoader />;
   if (!user) return <Navigate to="/login" replace />;
-  if (!user.is_staff) return <Navigate to="/" replace />;
+  if (!hasPerm(user, "catalog_edit") && !hasPerm(user, "users_admin")) return <Navigate to="/" replace />;
   return <Outlet />;
 }

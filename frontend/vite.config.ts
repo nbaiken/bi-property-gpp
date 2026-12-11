@@ -7,6 +7,10 @@ export default defineConfig({
   server: {
     host: true,
     port: 3000,
+    // временная публичная ссылка через Cloudflare Tunnel (README → «Временная ссылка»)
+    allowedHosts: [".trycloudflare.com"],
+    // Docker Desktop на Windows не пробрасывает события файлов в контейнер
+    watch: { usePolling: true, interval: 500 },
     // Proxy API calls to the Django backend (service name "backend" in compose).
     proxy: {
       "/api": {
