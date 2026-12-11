@@ -248,7 +248,8 @@ export const openCompleteWithDate = (task: Task, onDone: () => void) =>
   modals.open({ title: task.name, children: <CompleteForm task={task} onDone={onDone} /> });
 
 function AddTaskForm({ projectId, phases, tasks, onDone }: { projectId: number; phases: Phase[]; tasks: Task[]; onDone: () => void }) {
-  const [phase, setPhase] = useState<string | null>(phases[0] ? String(phases[0].id) : null);
+  const [phase, setPhase] = useState<string | null>(null);
+  const [phaseTouched, setPhaseTouched] = useState(false); // фазу выбрали руками — выбор задачи её не меняет
   const [after, setAfter] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [duration, setDuration] = useState<number | string>(5);
@@ -262,15 +263,16 @@ function AddTaskForm({ projectId, phases, tasks, onDone }: { projectId: number; 
     .filter((g) => g.items.length);
   return (
     <Stack>
-      <Select label="Фаза" data={phases.map((p) => ({ value: String(p.id), label: p.name }))} value={phase} onChange={setPhase} />
       <TextInput label="Название задачи" value={name} onChange={(e) => setName(e.currentTarget.value)} required />
       <NumberInput label="Длительность, рабочих дней" min={1} value={duration} onChange={setDuration} />
       <Select label="Начать после задачи" clearable searchable placeholder="С даты старта проекта"
-        description={after && byId.get(after)?.forecast_finish ? `Та задача кончается ${fmtDate(byId.get(after)!.forecast_finish)} — новая начнётся на следующий рабочий день` : undefined}
+        description={after && byId.get(after)?.base_finish ? `По плану та задача кончается ${fmtDate(byId.get(after)!.base_finish)} — новая начнётся на следующий рабочий день` : undefined}
         data={afterData} value={after}
-        onChange={(v) => { setAfter(v); const t = v && byId.get(v); if (t) setPhase(String(t.phase)); }} />
+        onChange={(v) => { setAfter(v); const t = v && byId.get(v); if (t && !phaseTouched) setPhase(String(t.phase)); }} />
+      <Select label="Фаза" required description="Задача встанет в эту фазу: сразу под выбранной задачей или по дате начала"
+        data={phases.map((p) => ({ value: String(p.id), label: p.name }))} value={phase} onChange={(v) => { setPhase(v); setPhaseTouched(true); }} />
       <Group justify="flex-end">
-        <Button onClick={async () => {
+        <Button disabled={!phase || !name.trim()} onClick={async () => {
           try {
             await api.post("/tasks/add/", { project: projectId, phase, after, name, duration });
             notifyOk("Задача добавлена");

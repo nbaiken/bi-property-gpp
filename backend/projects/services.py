@@ -464,20 +464,19 @@ def add_task(project, user, *, phase, name, duration, after=None, code="", funct
     if not perm.can_work(user, project):
         raise PermissionDenied("Недостаточно прав.")
     cal = load_calendar()
-    start = cal.add(after.forecast_finish, 1) if after else cal.next_working(project.start_date)
-    finish = cal.finish(start, duration)
-    if after and after.phase_id == phase.id:
+    # план — после плана предшественника, прогноз — после его факта/прогноза
+    base = cal.add(after.base_finish or after.forecast_finish, 1) if after else cal.next_working(project.start_date)
+    fc = cal.add(after.actual_finish or after.forecast_finish, 1) if after else base
+    if after and after.phase_id == phase.id:  # сразу под предшественником
         order = after.order + 1
-        project.tasks.filter(phase=phase, order__gte=order).update(order=F("order") + 1)
-    elif after:  # предшественник из другой фазы — в конец своей фазы
-        order = (project.tasks.filter(phase=phase).aggregate(m=Max("order"))["m"] or 0) + 1
-    else:
-        order = 0
-        project.tasks.filter(phase=phase).update(order=F("order") + 1)
+    else:  # в выбранной фазе — по дате начала среди её задач
+        nxt = project.tasks.filter(phase=phase, is_deleted=False, base_start__gt=base).order_by("order").first()
+        order = nxt.order if nxt else (project.tasks.filter(phase=phase).aggregate(m=Max("order"))["m"] or 0) + 1
+    project.tasks.filter(phase=phase, order__gte=order).update(order=F("order") + 1)
     task = Task.objects.create(
         project=project, phase=phase, name=name, code=code, duration=duration, order=order,
-        function=function, base_start=start, base_finish=finish,
-        forecast_start=start, forecast_finish=finish, is_custom=True,
+        function=function, base_start=base, base_finish=cal.finish(base, duration),
+        forecast_start=fc, forecast_finish=cal.finish(fc, duration), is_custom=True,
     )
     if after:
         TaskLink.objects.create(pred=after, succ=task)
