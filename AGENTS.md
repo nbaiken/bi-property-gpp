@@ -18,6 +18,46 @@ roles, dashboard). Docker Compose services:
 The frontend dev server proxies `/api/*` to the backend (service name
 `backend`). State lives in the `pgdata` named volume.
 
+## Where things live (read this first)
+
+Backend `backend/projects/` — one Django app, split by area. Each file has a
+docstring on top; start from the one that matches the task.
+
+| Area | Rules (services) | HTTP (views/) | Notes |
+|---|---|---|---|
+| Date math, calendar, critical path | `scheduling.py` (pure, no DB) | — | `tests/test_scheduling.py` |
+| Projects & tasks: create, complete, fact/forecast/plan, cascades | `services.py` | `views/projects.py`, `views/tasks.py` | every change → `services.log()` |
+| Templates (ГПР): CRUD, preview, Excel | `services.template_preview`, `excel.py` | `views/templates.py` | |
+| Roles & permissions | `permissions.py`, `rbac.py` (role constructor) | `views/admin.py` | is_staff/superuser = all rights |
+| Escalations / tier board | `escalations.py` | `views/tiers.py` | |
+| Dashboard rows, health | `summary.py` | `views/workspace.py` | |
+| Catalogs (cities, milestones, calendar…) | — | `views/catalogs.py` | |
+
+`views/__init__.py` re-exports everything for `urls.py`. Views stay thin:
+parse the request → call a `services` function → return a serializer.
+
+Frontend `frontend/src/`: pages in `pages/` (admin screens in `pages/admin/`),
+shared pieces in `components/` — `TaskTable` (project ГПР table), `TaskDialogs`
+(date cells, add task, shift), `TaskDrawer` (task side panel), `TaskGantt`
+(MS Project–style Gantt for projects and templates), `Gantt`/`PortfolioRoadmap`
+(dashboard roadmaps), `taskui` (task actions/menus).
+
+## Domain glossary
+
+- **План (base_*)** — approved baseline dates; **прогноз (forecast_*)** — current
+  expected dates; **факт (actual_*)** — what really happened. Facts cannot be
+  in the future.
+- **Шаблон ГПР** → project. `Template.version` / `Project.schedule_version`:
+  **ver. 1** (old imported projects) shifts successors by the same delta and keeps
+  gaps; **ver. 2** reflows tight by links like MS Project, keeps manual dates as
+  `not_before`, shows a critical path. Never change ver. 1 project dates silently.
+- **Links**: FS (after finish), SS (with start), FF, SF; `lag` in working days,
+  negative = overlap. Cycles are rejected with a readable error (`CycleError`).
+- **Веха / КТ** — key milestone (`Milestone`); moving one notifies the owner.
+- **Тиры** — escalation levels 2…5 (manager → owner → region → CEO).
+- Durations are **working days** (`CalendarDay` overrides Mon–Fri).
+- UI text is Russian.
+
 ## Running & building
 
 Everything runs via Docker Compose — manage the stack as a unit, do not
@@ -36,6 +76,7 @@ docker compose logs <service>     # backend | frontend | db
   `docker compose up -d --build --force-recreate --renew-anon-volumes frontend`
 - After adding a **backend** dependency (`requirements.txt`), rebuild backend.
 
+The local compose project is named `monorepo-main` (`docker compose -p monorepo-main …`).
 Ports on the host (see `.env`): frontend `3100`, backend `8100`, Postgres
 `5433`, S3 `9100`/`9101`, Keycloak `8180` — shifted because another local stack
 uses the defaults. The backend entrypoint runs migrate, `seed`, `ensure_bucket`,
@@ -95,10 +136,37 @@ uses the defaults. The backend entrypoint runs migrate, `seed`, `ensure_bucket`,
 
 ## Verifying changes
 
-- Backend: hit endpoints with `curl` against `http://localhost:8000` or the DRF
+Run these before saying a change works:
+
+```bash
+docker compose -p monorepo-main exec -T backend python manage.py test          # all backend tests
+docker compose -p monorepo-main exec -T frontend npx tsc -p tsconfig.json --noEmit
+docker compose -p monorepo-main exec -T frontend npx vite build               # → frontend/dist
+```
+
+- New business logic gets a test in `backend/projects/tests/` (see
+  `test_add_task.py` for a small project fixture).
+- Querysets with `.annotate(Count…)` lose `Meta.ordering` (GROUP BY) — add an
+  explicit `.order_by(...)` when order matters (task tables do).
+- Backend: hit endpoints with `curl` against `http://localhost:8100` or the DRF
   browsable API.
 - Frontend: `http://localhost:3100`. Check with demo users per role (see
   README): manager closes a task, owner approves a draft, admin edits a template.
+
+## Deploying to production
+
+Only when the user explicitly says so. One command from the repo root (Git Bash):
+
+```bash
+scripts/deploy.sh                 # tests + build + ship backend and frontend
+scripts/deploy.sh backend         # or: frontend
+scripts/deploy.sh rollback <tag>  # tag printed by the deploy, e.g. before-20261211-1030
+```
+
+The server cannot reach PyPI/npm: images are the previous base image plus fresh
+code, so new dependencies need a full image build. Migrations run on backend
+start — take a DB backup on the server before risky data changes. Server address
+is `DEPLOY_HOST` in `.env` (never commit it or any credentials; the repo is public).
 
 ## Conventions for changes
 
