@@ -2,7 +2,7 @@ from datetime import date
 
 from django.test import SimpleTestCase
 
-from projects.scheduling import CycleError, Item, Link, WorkCalendar, reflow, schedule
+from projects.scheduling import CycleError, Item, Link, WorkCalendar, driving_path, reflow, schedule
 
 MON = date(2026, 12, 7)  # понедельник
 
@@ -108,3 +108,40 @@ class StartForTests(SimpleTestCase):
         cal = WorkCalendar()
         self.assertEqual(cal.start_for(date(2026, 12, 15), 3), date(2026, 12, 11))  # вт ← пт, пн, вт
         self.assertEqual(cal.finish(cal.start_for(date(2026, 12, 15), 3), 3), date(2026, 12, 15))
+
+
+class Ver2Tests(SimpleTestCase):
+    """Логика ver. 2 (как MS Project): связи FF/SF, вплотную без before, «не раньше» от ручной правки."""
+
+    def setUp(self):
+        self.cal = WorkCalendar()
+
+    def test_ff_finishes_with_predecessor(self):
+        # A пн–пт 7–11.12, B 3 дня FF → B ср–пт 9–11.12
+        r = schedule([Item(1, 5, 0), Item(2, 3, 1)], [Link(1, 2, "FF")], MON, self.cal)
+        self.assertEqual(r[2], (date(2026, 12, 9), date(2026, 12, 11)))
+
+    def test_sf_finishes_before_predecessor_starts(self):
+        # A стартует 14.12 (после X 7–11.12), B 2 дня SF от A → B чт–пт 10–11.12
+        items = [Item(0, 5, 0), Item(1, 5, 1), Item(2, 2, 2)]
+        r = schedule(items, [Link(0, 1), Link(1, 2, "SF")], MON, self.cal)
+        self.assertEqual(r[2], (date(2026, 12, 10), date(2026, 12, 11)))
+
+    def test_ss_negative_lag_and_ff_lag(self):
+        items = [Item(1, 10, 0), Item(2, 3, 1)]
+        self.assertEqual(schedule(items, [Link(1, 2, "FF", 2)], MON, self.cal)[2], (date(2026, 12, 18), date(2026, 12, 22)))
+        self.assertEqual(schedule(items, [Link(1, 2, "FS", -3)], MON, self.cal)[2], (date(2026, 12, 16), date(2026, 12, 18)))
+
+    def test_tight_pulls_earlier_but_not_before_manual_date(self):
+        a = Item(1, 2, 0, MON, date(2026, 12, 8))  # A закончилась раньше
+        b = Item(2, 3, 1, date(2026, 12, 21), date(2026, 12, 23))
+        self.assertEqual(reflow([a, b], [Link(1, 2)], self.cal, {1})[2], (date(2026, 12, 9), date(2026, 12, 11)))
+        b2 = Item(2, 3, 1, date(2026, 12, 21), date(2026, 12, 23), not_before=date(2026, 12, 16))
+        self.assertEqual(reflow([a, b2], [Link(1, 2)], self.cal, {1})[2], (date(2026, 12, 16), date(2026, 12, 18)))
+
+    def test_driving_path_skips_task_with_slack(self):
+        # A(5) → C(2); B(2) → C тоже, но у B резерв 3 дня — критический путь A, C
+        items = [Item(1, 5, 0), Item(2, 2, 1), Item(3, 2, 2)]
+        links = [Link(1, 3), Link(2, 3)]
+        schedule(items, links, MON, self.cal)
+        self.assertEqual(driving_path(items, links, self.cal, 3), {1, 3})

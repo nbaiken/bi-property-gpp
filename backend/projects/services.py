@@ -18,7 +18,7 @@ from .models import (
     Template,
     fio,
 )
-from .scheduling import CycleError, Item, Link, WorkCalendar, load_calendar, reflow, schedule
+from .scheduling import CycleError, Item, Link, WorkCalendar, driving_path, load_calendar, reflow, schedule
 
 
 def log(project, user, action, details="", task=None, reason=""):
@@ -41,7 +41,7 @@ def _items(tasks, cal=None):
     if cal:
         return [Item(t.id, cal.count(t.base_start, t.base_finish) if t.base_start and t.base_finish else t.duration,
                      i, t.base_start, t.base_finish) for i, t in enumerate(tasks)]
-    return [Item(t.id, t.duration, i, t.forecast_start, t.forecast_finish, t.actual_finish, t.actual_start)
+    return [Item(t.id, t.duration, i, t.forecast_start, t.forecast_finish, t.actual_finish, t.actual_start, t.not_before)
             for i, t in enumerate(tasks)]
 
 
@@ -110,7 +110,7 @@ def create_from_template(*, template, user, start_date, overrides=None, team=Non
     overrides = overrides or {}
     project = Project.objects.create(
         template=template, project_type=template.project_type, start_date=start_date,
-        created_by=user, rank=(Project.objects.aggregate(m=Max("rank"))["m"] or 0) + 1, **fields,
+        schedule_version=template.version, created_by=user, rank=(Project.objects.aggregate(m=Max("rank"))["m"] or 0) + 1, **fields,
     )
     phase_map, task_map = {}, {}
     for ph in template.phases.all():
@@ -228,12 +228,17 @@ def _snap(t, plan=False):
     return Item(t.id, t.duration, 0, t.forecast_start, t.forecast_finish, t.actual_finish, t.actual_start)
 
 
+def _keep_gaps(project, task, before):
+    """ver. 1 — потомки едут на ту же дельту (паузы из Excel целы); ver. 2 — встают вплотную по связям, как в MS Project."""
+    return {task.id: before} if before and project.schedule_version == 1 else None
+
+
 def _apply_cascade(project, user, task, dry_run, before=None):
     """Пересчёт прогноза следующих задач от изменённой — в обе стороны. Возвращает влияние на вехи."""
     tasks = live_tasks(project)
     by_id = {t.id: t for t in tasks}
     changed = reflow(_items(tasks), _links(project), load_calendar(), roots={task.id},
-                     before={task.id: before} if before else None)
+                     before=_keep_gaps(project, task, before))
     impact = []
     for tid, (s, f) in changed.items():
         t = by_id[tid]
@@ -259,7 +264,7 @@ def _reflow_plan(project, task, before=None):
     tasks = live_tasks(project)
     by_id = {t.id: t for t in tasks}
     changed = reflow(_items(tasks, cal), _links(project), cal, roots={task.id},
-                     before={task.id: before} if before else None)
+                     before=_keep_gaps(project, task, before))
     for tid, (s, f) in changed.items():
         by_id[tid].base_start, by_id[tid].base_finish = s, f
     Task.objects.bulk_update([by_id[i] for i in changed], ["base_start", "base_finish"])
@@ -393,7 +398,9 @@ def set_forecast(task, user, *, start=None, finish=None, shift=None, reason="", 
     before = _snap(task)
     sid = transaction.savepoint()
     task.forecast_start, task.forecast_finish, task.duration = start, finish, duration
-    task.save(update_fields=["forecast_start", "forecast_finish", "duration"])
+    if project.schedule_version == 2:  # ручная дата держится: предшественник раньше её не утянет
+        task.not_before = start
+    task.save(update_fields=["forecast_start", "forecast_finish", "duration", "not_before"])
     impact = _apply_cascade(project, user, task, dry_run=dry_run, before=before)
     if dry_run:
         transaction.savepoint_rollback(sid)
@@ -428,6 +435,9 @@ def set_baseline(task, user, *, start=None, finish=None, reason=""):
         task.forecast_start, task.forecast_finish = task.base_start, task.base_finish
         task.duration = cal.count(task.base_start, task.base_finish)
         fields += ["forecast_start", "forecast_finish", "duration"]
+        if project.schedule_version == 2:
+            task.not_before = task.base_start
+            fields.append("not_before")
     task.save(update_fields=fields)
     moved = _reflow_plan(project, task, before_plan)
     log(project, user, "План изменён", f"{_d(old[0])}–{_d(old[1])} → {_d(task.base_start)}–{_d(task.base_finish)}"
@@ -491,6 +501,14 @@ def restore_task(task, user):
     task.is_deleted = False
     task.save(update_fields=["is_deleted"])
     log(task.project, user, "Задача восстановлена", task.name, task=task)
+
+
+def critical_path(project, tasks) -> list[int]:
+    """ver. 2: задачи, задержка которых сдвигает окончание проекта (последнюю по сроку задачу)."""
+    if project.schedule_version != 2 or not tasks:
+        return []
+    end = max(tasks, key=lambda t: t.actual_finish or t.forecast_finish or date.min)
+    return sorted(driving_path(_items(tasks), _links(project), load_calendar(), end.id))
 
 
 def check_links(project):

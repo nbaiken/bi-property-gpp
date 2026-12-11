@@ -74,6 +74,7 @@ class Item:
     finish: date | None = None
     actual_finish: date | None = None
     actual_start: date | None = None
+    not_before: date | None = None  # ver. 2: ручная правка — «начало не раньше» (как ограничение в MS Project)
 
 
 @dataclass
@@ -84,11 +85,20 @@ class Link:
     lag: int = 0
 
 
-def _constraint(cal: WorkCalendar, link: Link, pred: Item) -> date | None:
-    """Самая ранняя дата начала преемника по одной связи."""
-    if link.type == "SS":
-        return cal.add(pred.start, link.lag) if pred.start else None
+def _constraint(cal: WorkCalendar, link: Link, pred: Item, dur: int = 1) -> date | None:
+    """Самая ранняя дата начала преемника длительностью dur по одной связи.
+
+    FS — после окончания, SS — от начала, FF — окончить не раньше окончания,
+    SF — окончить не раньше начала предшественника; lag в рабочих днях, минус — нахлёст.
+    """
+    start = pred.actual_start or pred.start
     end = pred.actual_finish or pred.finish
+    if link.type == "SS":
+        return cal.add(start, link.lag) if start else None
+    if link.type == "FF":
+        return cal.start_for(cal.add(end, link.lag), dur) if end else None
+    if link.type == "SF":
+        return cal.start_for(cal.add(start, link.lag - 1), dur) if start else None
     return cal.add(end, 1 + link.lag) if end else None
 
 
@@ -129,7 +139,7 @@ def schedule(items: list[Item], links: list[Link], project_start: date, cal: Wor
             preds[ln.succ].append(ln)
     for tid in _topo(by_id, links):
         it = by_id[tid]
-        cands = [c for ln in preds[tid] if (c := _constraint(cal, ln, by_id[ln.pred]))]
+        cands = [c for ln in preds[tid] if (c := _constraint(cal, ln, by_id[ln.pred], it.duration))]
         start = max(cands) if cands else project_start
         it.start = cal.next_working(start)
         it.finish = cal.finish(it.start, it.duration)
@@ -164,14 +174,16 @@ def reflow(items: list[Item], links: list[Link], cal: WorkCalendar, roots: set[i
         it = by_id[tid]
         if tid not in scope or it.actual_finish:
             continue
+        # длина — по текущим датам задачи (то, что видно в таблице); поле duration могло устареть после импорта
+        dur = cal.count(it.start, it.finish) if it.start and it.finish else it.duration
         if it.actual_start:
             start = cal.next_working(it.actual_start)
         else:
-            cands = [c for ln in preds[tid] if (c := _constraint(cal, ln, by_id[ln.pred]))]
+            cands = [c for ln in preds[tid] if (c := _constraint(cal, ln, by_id[ln.pred], dur))]
             if not cands:
                 continue
             new_c = max(cands)
-            olds = [c for ln in preds[tid] if (c := _constraint(cal, ln, orig[ln.pred]))]
+            olds = [c for ln in preds[tid] if (c := _constraint(cal, ln, orig[ln.pred], dur))]
             if before and it.start and olds:
                 # сдвиг на ту же дельту в рабочих днях — пауза перед задачей сохраняется
                 o, n = cal.next_working(max(olds)), cal.next_working(new_c)
@@ -179,10 +191,36 @@ def reflow(items: list[Item], links: list[Link], cal: WorkCalendar, roots: set[i
                 start = cal.add(it.start, k if n >= o else -k)
             else:
                 start = cal.next_working(new_c)
-        # длина — по текущим датам задачи (то, что видно в таблице); поле duration могло устареть после импорта
-        dur = cal.count(it.start, it.finish) if it.start and it.finish else it.duration
+            if it.not_before:
+                start = max(start, cal.next_working(it.not_before))
         finish = cal.finish(start, dur)
         if (start, finish) != (it.start, it.finish):
             it.start, it.finish = start, finish
             changed[tid] = (start, finish)
     return changed
+
+
+def driving_path(items: list[Item], links: list[Link], cal: WorkCalendar, end: int) -> set[int]:
+    """Критический путь как «ведущие предшественники» в MS Project: от задачи end назад
+    по связям, которые вплотную задают начало задачи (без резерва)."""
+    by_id = {i.id: i for i in items}
+    preds: dict[int, list[Link]] = {}
+    for ln in links:
+        preds.setdefault(ln.succ, []).append(ln)
+    path, stack = set(), [end]
+    while stack:
+        tid = stack.pop()
+        if tid in path or tid not in by_id:
+            continue
+        path.add(tid)
+        it = by_id[tid]
+        start = it.actual_start or it.start
+        if not start:
+            continue
+        dur = cal.count(it.start, it.finish) if it.start and it.finish else it.duration
+        for ln in preds.get(tid, []):
+            p = by_id.get(ln.pred)
+            c = p and _constraint(cal, ln, p, dur)
+            if c and cal.next_working(c) >= start:
+                stack.append(ln.pred)
+    return path

@@ -147,7 +147,7 @@ def templates_workbook():
             for t in ph.tasks.all():
                 deps = []
                 for l in t.pred_links.all():
-                    s = code.get(l.pred_id, f"#{l.pred_id}") + (" SS" if l.type == "SS" else "")
+                    s = code.get(l.pred_id, f"#{l.pred_id}") + ("" if l.type == "FS" else f" {l.type}")
                     deps.append(s + (f" {l.lag:+d}" if l.lag else ""))
                 ws.append([tpl.name, tpl.project_type.name, ph.name, ph.group, t.code, t.name, t.duration,
                            t.function.name if t.function else "", t.milestone.code if t.milestone else "",
@@ -201,6 +201,8 @@ def templates_workbook():
         ("PRE-01 -3         — начать за 3 рабочих дня до окончания PRE-01 (нахлёст)", False),
         ("PRE-01 SS        — начать одновременно с PRE-01 (параллельно)", False),
         ("PRE-01 SS +10  — через 10 рабочих дней после начала PRE-01", False),
+        ("PRE-01 FF        — закончить не раньше окончания PRE-01 (ver. 2)", False),
+        ("PRE-01 SF        — закончить к началу PRE-01 (ver. 2)", False),
         ("PRE-01; ZU-02  — ждать обе задачи", False),
         ("Пусто — задача стартует с даты старта проекта (для первой задачи шаблона).", False),
         ("", False),
@@ -229,7 +231,7 @@ def templates_workbook():
 COLS = {"Шаблон": "template", "Тип проекта": "type", "Фаза": "phase", "Группа на дорожной карте": "group",
         "Код": "code", "Задача": "name", "Длительность, раб. дн.": "duration",
         "Функция (ответственный)": "function", "Веха (КТ)": "milestone", "Зависит от": "deps", "ID задачи": "id"}
-DEP_RE = re.compile(r"^(\S+?)(?:\s+(SS|FS))?(?:\s+([+-]\d+))?$", re.IGNORECASE)
+DEP_RE = re.compile(r"^(\S+?)(?:\s+(SS|FS|FF|SF))?(?:\s+([+-]\d+))?$", re.IGNORECASE)
 
 
 class _DryRun(Exception):

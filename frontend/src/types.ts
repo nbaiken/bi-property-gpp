@@ -47,7 +47,7 @@ export interface Link {
   id: number;
   pred: number;
   succ: number;
-  type: "FS" | "SS";
+  type: "FS" | "SS" | "FF" | "SF";
   lag: number;
 }
 
@@ -78,6 +78,7 @@ export interface Template {
   project_type: number;
   project_type_name: string;
   name: string;
+  version: number; // 1 — прежний расчёт, 2 — как в MS Project
   is_draft: boolean;
   is_active: boolean;
   updated_at: string;
@@ -182,6 +183,7 @@ export interface ProjectRow {
   id: number;
   name: string;
   is_priority: boolean;
+  schedule_version: number;
   rank: number;
   type: string;
   type_id: number;
@@ -256,6 +258,7 @@ export interface ProjectDetail extends ProjectRow {
   phases: Phase[];
   tasks: Task[];
   roadmap: Roadmap;
+  critical: number[]; // ver. 2: критический путь
   can: { manage: boolean; work: boolean; edit: boolean; lifecycle: boolean; backdate: boolean; edit_baseline: boolean; approve: boolean; archive: boolean };
   my_task_ids: number[];
 }

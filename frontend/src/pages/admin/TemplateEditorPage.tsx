@@ -24,7 +24,8 @@ import { HScroll, notifyError, notifyOk } from "../../components/common";
 import { fmtDate, iso } from "../../lib";
 import type { Link, Milestone, Named, Template, TemplatePhase, TemplateTask } from "../../types";
 
-const LINK_LABEL = (l: Link) => `${l.type === "SS" ? "параллельно" : "после"}${l.lag ? ` ${l.lag > 0 ? "+" : ""}${l.lag} дн` : ""}`;
+const LINK_KIND: Record<Link["type"], string> = { FS: "после", SS: "параллельно", FF: "окончить вместе", SF: "окончить до начала" };
+const LINK_LABEL = (l: Link) => `${LINK_KIND[l.type]}${l.lag ? ` ${l.lag > 0 ? "+" : ""}${l.lag} дн` : ""}`;
 
 function LinkForm({ task, all, link, onDone }: { task: TemplateTask; all: TemplateTask[]; link?: Link; onDone: () => void }) {
   const [pred, setPred] = useState<string | null>(link ? String(link.pred) : null);
@@ -37,8 +38,10 @@ function LinkForm({ task, all, link, onDone }: { task: TemplateTask; all: Templa
       <Select label="Тип связи" value={type} onChange={(v) => v && setType(v)} data={[
         { value: "FS", label: "Строго после окончания" },
         { value: "SS", label: "Параллельно — от начала предыдущей" },
+        { value: "FF", label: "Окончание к окончанию — закончить не раньше предыдущей" },
+        { value: "SF", label: "Начало к окончанию — закончить к началу предыдущей" },
       ]} />
-      <NumberInput label="Сдвиг, рабочих дней" description="Для «после окончания» минус — нахлёст (начать раньше)" value={lag} onChange={setLag} />
+      <NumberInput label="Сдвиг, рабочих дней" description="Плюс — пауза, минус — нахлёст (например, −5: начать за 5 дней до конца предыдущей)" value={lag} onChange={setLag} />
       <Group justify="space-between">
         {link ? <Button color="red" variant="subtle" onClick={async () => { await api.del(`/template-links/${link.id}/`); modals.closeAll(); onDone(); }}>Удалить связь</Button> : <span />}
         <Button disabled={!pred} onClick={async () => {

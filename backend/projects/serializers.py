@@ -149,7 +149,7 @@ class TemplateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Template
-        fields = ["id", "project_type", "project_type_name", "name", "is_draft", "is_active",
+        fields = ["id", "project_type", "project_type_name", "name", "version", "is_draft", "is_active",
                   "updated_at", "task_count", "phases"]
 
     def get_task_count(self, t):

@@ -72,7 +72,7 @@ export default function NewProjectPage() {
     api.get<Template[]>("/templates/").then(setTemplates).catch(notifyError);
     api.get<City[]>("/cities/").then(setCities).catch(notifyError);
   }, []);
-  const tpls = templates.filter((t) => String(t.project_type) === f.type && t.is_active);
+  const tpls = templates.filter((t) => String(t.project_type) === f.type && t.is_active && t.version === 2); // ver. 1 — только для старых проектов
   useEffect(() => {
     if (tpls.length && !tpls.some((t) => String(t.id) === f.template)) setF((x) => ({ ...x, template: String(tpls[0].id) }));
   }, [f.type, templates]); // eslint-disable-line react-hooks/exhaustive-deps

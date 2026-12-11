@@ -32,6 +32,7 @@ import { useAuth } from "../auth/AuthContext";
 import { Gantt, GanttLegend, type GanttMode } from "../components/Gantt";
 import { HealthBadge, notifyError, notifyOk, PersonSelect, usePeople } from "../components/common";
 import { TaskTable } from "../components/TaskTable";
+import { TaskGantt } from "../components/TaskGantt";
 import { fmtDate, fmtDateTime, iso, STAGE, STATUS } from "../lib";
 import type { Change, ProjectDetail } from "../types";
 
@@ -244,6 +245,7 @@ export default function ProjectPage() {
   const [p, setP] = useState<ProjectDetail | null>(null);
   const [mode, setMode] = useState<GanttMode>("both");
   const [tab, setTab] = useState<string | null>("gpr");
+  const [view, setView] = useState<"phases" | "tasks">("phases");
   const load = useCallback(() => api.get<ProjectDetail>(`/projects/${id}/`).then(setP).catch(notifyError), [id]);
   useEffect(() => { load(); }, [load]);
   if (!p || !user) return <Loader />;
@@ -328,10 +330,18 @@ export default function ProjectPage() {
         <Tabs.Panel value="gpr" pt="md"><Card><TaskTable project={p} userId={user.id} onChanged={load} /></Card></Tabs.Panel>
         <Tabs.Panel value="gantt" pt="md">
           <Card>
-            <SegmentedControl size="xs" mb="sm" value={mode} onChange={(v) => setMode(v as GanttMode)}
-              data={[{ value: "both", label: "План и прогноз" }, { value: "plan", label: "Только план" }, { value: "fc", label: "Только прогноз" }]} />
-            <GanttLegend groups={p.roadmap.segments} mode={mode} marksLabel="Ключевые вехи" />
-            <Gantt rows={groups} mode={mode} labelWidth={200} />
+            <Group gap="sm" mb="sm">
+              <SegmentedControl size="xs" value={view} onChange={(v) => setView(v as "phases" | "tasks")}
+                data={[{ value: "phases", label: "По фазам" }, { value: "tasks", label: "Гант по задачам" }]} />
+              {view === "phases" && <SegmentedControl size="xs" value={mode} onChange={(v) => setMode(v as GanttMode)}
+                data={[{ value: "both", label: "План и прогноз" }, { value: "plan", label: "Только план" }, { value: "fc", label: "Только прогноз" }]} />}
+            </Group>
+            {view === "phases" ? (
+              <>
+                <GanttLegend groups={p.roadmap.segments} mode={mode} marksLabel="Ключевые вехи" />
+                <Gantt rows={groups} mode={mode} labelWidth={200} />
+              </>
+            ) : <TaskGantt p={p} onChanged={load} />}
           </Card>
         </Tabs.Panel>
         <Tabs.Panel value="passport" pt="md"><Passport p={p} reload={load} /></Tabs.Panel>

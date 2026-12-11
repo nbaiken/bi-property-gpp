@@ -220,7 +220,7 @@ class TemplateViewSet(_Catalog):
     @action(detail=True, methods=["post"])
     def duplicate(self, request, pk=None):
         src = self.get_object()
-        copy = Template.objects.create(project_type=src.project_type, name=f"{src.name} (копия)")
+        copy = Template.objects.create(project_type=src.project_type, name=f"{src.name} (копия)", version=src.version)
         tmap = {}
         for ph in src.phases.all():
             nph = TemplatePhase.objects.create(template=copy, name=ph.name, group=ph.group,
@@ -309,6 +309,7 @@ def _project_detail(project, user):
         "phases": PhaseSerializer(project.phases.all(), many=True).data,
         "tasks": TaskSerializer(tasks, many=True).data,
         "roadmap": summary.roadmap(project, live),
+        "critical": services.critical_path(project, live),
         "can": perm.capabilities(user, project),
         "my_task_ids": [t.id for t in live if t.assignee_id == user.id],
     }

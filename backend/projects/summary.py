@@ -51,6 +51,7 @@ def project_row(p, tasks):
         "id": p.id,
         "name": p.name,
         "is_priority": p.is_priority,
+        "schedule_version": p.schedule_version,
         "rank": p.rank,
         "type": p.project_type.name,
         "type_id": p.project_type_id,

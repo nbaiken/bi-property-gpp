@@ -145,6 +145,7 @@ export default function TemplatesPage() {
                 <Table.Td>{t.project_type_name}</Table.Td>
                 <Table.Td>{t.task_count}</Table.Td>
                 <Table.Td>
+                  <Badge color={t.version === 2 ? "indigo" : "gray"} variant="light" mr={4}>ver. {t.version}</Badge>
                   {t.is_draft && <Badge color="orange" variant="light" mr={4}>черновик</Badge>}
                   {!t.is_active && <Badge color="gray" variant="light">выключен</Badge>}
                   {!t.is_draft && t.is_active && <Badge color="teal" variant="light">действует</Badge>}

@@ -176,6 +176,8 @@ class CalendarDay(models.Model):
 class LinkType(models.TextChoices):
     FS = "FS", "После окончания"
     SS = "SS", "Параллельно (от начала)"
+    FF = "FF", "Окончание к окончанию"
+    SF = "SF", "Начало к окончанию"
 
 
 class Template(models.Model):
@@ -183,6 +185,8 @@ class Template(models.Model):
         ProjectType, on_delete=models.CASCADE, related_name="templates"
     )
     name = models.CharField(max_length=160)
+    # 1 — прежний расчёт (сдвиг на дельту), 2 — как в MS Project (пересчёт по связям вплотную)
+    version = models.PositiveSmallIntegerField(default=2)  # новые шаблоны — сразу ver. 2
     is_draft = models.BooleanField(default=True)
     is_active = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -270,6 +274,7 @@ class Project(models.Model):
     # приоритет компании: ★ и ручной порядок (админ и директор по развитию)
     is_priority = models.BooleanField("Приоритетный", default=False)
     rank = models.PositiveIntegerField(default=0)
+    schedule_version = models.PositiveSmallIntegerField("Логика расчёта (версия шаблона)", default=1)
 
     class Meta:
         ordering = ["-is_priority", "rank", "name"]
@@ -306,6 +311,7 @@ class Task(models.Model):
     base_finish = models.DateField(null=True, blank=True)
     forecast_start = models.DateField(null=True, blank=True)
     forecast_finish = models.DateField(null=True, blank=True)
+    not_before = models.DateField("Начало не раньше (ver. 2)", null=True, blank=True)
     actual_start = models.DateField(null=True, blank=True)
     actual_finish = models.DateField(null=True, blank=True)
     in_progress = models.BooleanField(default=False)
