@@ -292,7 +292,8 @@ def task_annotations():
 
 def _project_detail(project, user):
     tasks = list(project.tasks.select_related("phase", "milestone", "assignee__profile", "function")
-                 .prefetch_related("pred_links").annotate(**task_annotations()))
+                 .prefetch_related("pred_links").annotate(**task_annotations())
+                 .order_by("phase__order", "order", "id"))  # с GROUP BY Meta.ordering не применяется
     live = [t for t in tasks if not t.is_deleted]
     row = summary.project_row(project, live)
     return {
@@ -743,7 +744,7 @@ def dashboard(request):
 def project_phase_tasks(request, pk):
     """Детализация для дашборда: задачи проекта (лёгкий ответ)."""
     p = get_object_or_404(Project, pk=pk)
-    ts = p.tasks.filter(is_deleted=False).select_related("phase", "milestone", "assignee__profile", "function").annotate(**task_annotations())
+    ts = p.tasks.filter(is_deleted=False).select_related("phase", "milestone", "assignee__profile", "function").annotate(**task_annotations()).order_by("phase__order", "order", "id")
     return Response(TaskSerializer(ts, many=True).data)
 
 

@@ -78,3 +78,12 @@ class InsertBetweenTests(AddTaskTests):
         self.assertEqual(x.forecast_start, date(2026, 12, 24))  # после N (21–23.12)
         names = list(self.p.tasks.filter(phase=self.f1).order_by("order", "id").values_list("name", flat=True))
         self.assertEqual(names, ["A", "N", "X"])
+
+
+class DetailOrderTests(AddTaskTests):
+    def test_project_detail_keeps_table_order(self):
+        from projects.views import _project_detail
+        services.add_task(self.p, self.owner, phase=self.f1, name="N", duration=1, after=self.a)
+        Task.objects.create(project=self.p, phase=self.f1, name="Z", order=5)
+        names = [t["name"] for t in _project_detail(self.p, self.owner)["tasks"] if t["phase"] == self.f1.id]
+        self.assertEqual(names, ["A", "N", "Z"])
