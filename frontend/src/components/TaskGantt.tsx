@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Group, SegmentedControl, Text, Tooltip } from "@mantine/core";
 import dayjs from "dayjs";
 import { fmtDate } from "../lib";
-import type { Link, ProjectDetail, Task } from "../types";
+import type { Link, Phase, Task } from "../types";
 import { TaskDrawer } from "./TaskDrawer";
 
 type Scale = "week" | "month" | "quarter";
@@ -13,23 +13,30 @@ const LEFT_W = LEFT.reduce((a, b) => a + b, 0);
 const CRIT = "#E03131";
 const DONE = "#2FA36B";
 
-const start = (t: Task) => t.actual_start ?? t.forecast_start;
-const finish = (t: Task) => t.actual_finish ?? t.forecast_finish;
+const start = (t: GanttTask) => t.actual_start ?? t.forecast_start;
+const finish = (t: GanttTask) => t.actual_finish ?? t.forecast_finish;
 
 type Row = { kind: "phase"; id: number; name: string; color: string; s: string | null; f: string | null; open: boolean }
-  | { kind: "task"; t: Task };
+  | { kind: "task"; t: GanttTask };
+
+/** Поля задачи, которые нужны Ганту (задача проекта или рассчитанная задача шаблона). */
+export type GanttTask = Pick<Task, "id" | "phase" | "code" | "name" | "duration" | "milestone" | "milestone_code"
+  | "base_start" | "base_finish" | "forecast_start" | "forecast_finish" | "actual_start" | "actual_finish"
+  | "actual_duration" | "done" | "is_deleted" | "preds">;
 
 /** Гант по задачам, как в MS Project: таблица слева, полосы прогноза/факта и плана справа, связи стрелками,
- *  критический путь (для проектов ver. 2) красным. */
-export function TaskGantt({ p, onChanged }: { p: ProjectDetail; onChanged: () => void }) {
+ *  критический путь красным. onChanged — клик по задаче открывает её панель (только для проекта). */
+export function TaskGantt({ tasks: src, phases, critical, showCritical, onChanged }: {
+  tasks: GanttTask[]; phases: Phase[]; critical: number[]; showCritical: boolean; onChanged?: () => void;
+}) {
   const [scale, setScale] = useState<Scale>("month");
   const [closed, setClosed] = useState<Set<number>>(new Set());
-  const [drawer, setDrawer] = useState<Task | null>(null);
-  const crit = useMemo(() => new Set(p.critical ?? []), [p.critical]);
-  const tasks = p.tasks.filter((t) => !t.is_deleted);
+  const [drawer, setDrawer] = useState<GanttTask | null>(null);
+  const crit = useMemo(() => new Set(critical), [critical]);
+  const tasks = src.filter((t) => !t.is_deleted);
 
   const rows: Row[] = [];
-  for (const ph of [...p.phases].sort((a, b) => a.order - b.order)) {
+  for (const ph of [...phases].sort((a, b) => a.order - b.order)) {
     const ts = tasks.filter((t) => t.phase === ph.id);
     if (!ts.length) continue;
     const ss = ts.map(start).filter(Boolean) as string[];
@@ -58,7 +65,7 @@ export function TaskGantt({ p, onChanged }: { p: ProjectDetail; onChanged: () =>
   const arrow = (l: Link, k: number) => {
     const a = rowOf.get(l.pred), b = rowOf.get(l.succ);
     if (a === undefined || b === undefined) return null;
-    const pt = (rows[a] as { t: Task }).t, st = (rows[b] as { t: Task }).t;
+    const pt = (rows[a] as { t: GanttTask }).t, st = (rows[b] as { t: GanttTask }).t;
     const [ps, pf, ss, sf] = [start(pt), finish(pt), start(st), finish(st)];
     if (!ps || !pf || !ss || !sf) return null;
     const x1 = l.type === "SS" || l.type === "SF" ? xs(ps) : xe(pf);
@@ -79,9 +86,9 @@ export function TaskGantt({ p, onChanged }: { p: ProjectDetail; onChanged: () =>
       <Group justify="space-between" mb="sm" wrap="wrap">
         <Group gap="md">
           <Legend color="#4989E8" text="прогноз" />
-          <Legend color="#c9cde6" text="план" thin />
-          <Legend color={DONE} text="выполнено" />
-          {p.schedule_version === 2 && <Legend color={CRIT} text="критический путь" />}
+          {tasks.some((t) => t.base_start) && <Legend color="#c9cde6" text="план" thin />}
+          {tasks.some((t) => t.done) && <Legend color={DONE} text="выполнено" />}
+          {showCritical && <Legend color={CRIT} text="критический путь" />}
           <Text size="xs" c="dimmed">◆ веха · стрелки — связи задач</Text>
         </Group>
         <SegmentedControl size="xs" value={scale} onChange={(v) => setScale(v as Scale)}
@@ -139,7 +146,8 @@ export function TaskGantt({ p, onChanged }: { p: ProjectDetail; onChanged: () =>
             const color = t.done ? DONE : isCrit ? CRIT : "#4989E8";
             const mark = !!t.milestone_code && s === f;
             return (
-              <div key={t.id} className="clickable" style={{ display: "flex", height: ROW, alignItems: "center", background: bg }} onClick={() => setDrawer(t)}>
+              <div key={t.id} className={onChanged ? "clickable" : undefined} style={{ display: "flex", height: ROW, alignItems: "center", background: bg }}
+                onClick={() => onChanged && setDrawer(t)}>
                 <div style={{ display: "flex", alignItems: "center", position: "sticky", left: 0, background: bg, zIndex: 2, height: ROW, borderRight: "1px solid #E9ECF3" }}>
                   {cell(LEFT[0], <Text size="xs" c="dimmed">{t.code}</Text>)}
                   {cell(LEFT[1], <Text size="xs" fw={t.milestone ? 600 : 400} c={isCrit && !t.done ? "red.8" : undefined} title={t.name}>{t.name}</Text>, { paddingLeft: 14 })}
@@ -175,7 +183,7 @@ export function TaskGantt({ p, onChanged }: { p: ProjectDetail; onChanged: () =>
           </svg>
         </div>
       </div>
-      <TaskDrawer task={drawer} onClose={() => setDrawer(null)} onChanged={onChanged} canEdit={false} />
+      {onChanged && <TaskDrawer task={drawer as Task | null} onClose={() => setDrawer(null)} onChanged={onChanged} canEdit={false} />}
     </>
   );
 }

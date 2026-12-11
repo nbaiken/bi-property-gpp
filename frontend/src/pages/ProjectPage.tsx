@@ -341,7 +341,7 @@ export default function ProjectPage() {
                 <GanttLegend groups={p.roadmap.segments} mode={mode} marksLabel="Ключевые вехи" />
                 <Gantt rows={groups} mode={mode} labelWidth={200} />
               </>
-            ) : <TaskGantt p={p} onChanged={load} />}
+            ) : <TaskGantt tasks={p.tasks} phases={p.phases} critical={p.critical} showCritical={p.schedule_version === 2} onChanged={load} />}
           </Card>
         </Tabs.Panel>
         <Tabs.Panel value="passport" pt="md"><Passport p={p} reload={load} /></Tabs.Panel>

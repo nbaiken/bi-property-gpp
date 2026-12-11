@@ -203,10 +203,11 @@ class TemplateViewSet(_Catalog):
             raise ValidationError({"start_date": "Укажите дату старта."})
         tpl = self.get_object()
         tasks, dates = services.template_preview(tpl, start)
+        crit = services.template_critical(tasks, dates)
         return Response([
             {"template_task": t.id, "phase": t.phase.name, "code": t.code, "name": t.name,
              "duration": t.duration, "milestone": t.milestone and t.milestone.code,
-             "start": dates[t.id][0], "finish": dates[t.id][1]}
+             "start": dates[t.id][0], "finish": dates[t.id][1], "critical": t.id in crit}
             for t in tasks
         ])
 

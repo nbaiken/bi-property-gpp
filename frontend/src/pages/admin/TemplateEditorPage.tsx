@@ -18,6 +18,7 @@ import {
 } from "@mantine/core";
 import { DateInput } from "@mantine/dates";
 import { modals } from "@mantine/modals";
+import { TaskGantt, type GanttTask } from "../../components/TaskGantt";
 import { useParams } from "react-router-dom";
 import { api } from "../../api";
 import { HScroll, notifyError, notifyOk } from "../../components/common";
@@ -64,6 +65,7 @@ export default function TemplateEditorPage() {
   const [ms, setMs] = useState<Milestone[]>([]);
   const [start, setStart] = useState<string | null>(iso(new Date()));
   const [end, setEnd] = useState<string | null>(null);
+  const [plan, setPlan] = useState<{ template_task: number; start: string; finish: string; milestone: string | null; critical: boolean }[]>([]);
   const load = useCallback(() => api.get<Template>(`/templates/${id}/`).then(setT).catch(notifyError), [id]);
   useEffect(() => {
     load();
@@ -168,13 +170,23 @@ export default function TemplateEditorPage() {
           <DateInput label="Проверить: старт проекта" valueFormat="DD.MM.YYYY" value={start} onChange={setStart} w={190} />
           <Button variant="light" onClick={async () => {
             try {
-              const rows = await api.post<{ finish: string }[]>(`/templates/${t.id}/preview/`, { start_date: iso(start) });
+              const rows = await api.post<typeof plan>(`/templates/${t.id}/preview/`, { start_date: iso(start) });
               setEnd(rows.reduce((m, r) => (r.finish > m ? r.finish : m), ""));
+              setPlan(rows);
             } catch (e) { notifyError(e); }
           }}>Рассчитать</Button>
           {end && <Text>Окончание проекта: <b>{fmtDate(end)}</b> · задач {all.length}</Text>}
         </Group>
       </Card>
+      {plan.length > 0 && (
+        <TaskGantt phases={t.phases} showCritical critical={plan.filter((r) => r.critical).map((r) => r.template_task)}
+          tasks={plan.flatMap((r): GanttTask[] => {
+            const x = byId.get(r.template_task);
+            return x ? [{ id: x.id, phase: x.phase, code: x.code, name: x.name, duration: x.duration, milestone: x.milestone,
+              milestone_code: r.milestone, base_start: null, base_finish: null, forecast_start: r.start, forecast_finish: r.finish,
+              actual_start: null, actual_finish: null, actual_duration: null, done: false, is_deleted: false, preds: x.preds }] : [];
+          })} />
+      )}
       <Title order={4}>Фазы и задачи</Title>
       {t.phases.map(phaseCard)}
       <Button variant="light" w={200} onClick={async () => {

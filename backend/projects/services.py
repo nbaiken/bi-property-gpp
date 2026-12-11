@@ -69,6 +69,15 @@ def _scheduled(tasks, items, links, start, cal):
         raise ValidationError(f"Связи задач образуют цикл: {chain}. Уберите одну из этих связей.")
 
 
+def template_critical(tasks, dates) -> set[int]:
+    """Критический путь рассчитанного шаблона — до последней по сроку задачи."""
+    if not tasks:
+        return set()
+    items = [Item(t.id, t.duration, i, *dates[t.id]) for i, t in enumerate(tasks)]
+    links = [Link(l.pred_id, l.succ_id, l.type, l.lag) for t in tasks for l in t.pred_links.all()]
+    return driving_path(items, links, load_calendar(), max(tasks, key=lambda t: dates[t.id][1]).id)
+
+
 def template_preview(template: Template, start: date, cal: WorkCalendar | None = None):
     """Расчёт шаблона от даты старта без сохранения (для мастера)."""
     cal = cal or load_calendar()
