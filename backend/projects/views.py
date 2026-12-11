@@ -2,6 +2,7 @@ import mimetypes
 from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Count, Max, OuterRef, Prefetch, Q, Subquery, Value
 from django.db.models.functions import Concat
 from django.http import FileResponse, HttpResponse
@@ -103,7 +104,8 @@ class _Catalog(viewsets.ModelViewSet):
     permission_classes = [perm.IsStaffOrReadOnly]
 
 
-class FunctionViewSet(_Catalog):
+class FunctionViewSet(viewsets.ReadOnlyModelViewSet):
+    """Должности = роли: создаются и переименовываются в конструкторе ролей."""
     queryset = Function.objects.all()
     serializer_class = FunctionSerializer
 
@@ -162,7 +164,7 @@ def _template_qs():
 
 class TemplateViewSet(_Catalog):
     def get_permissions(self):
-        if self.action == "preview":  # превью нужно мастеру проекта, не только админу
+        if self.action in ("preview", "team"):  # нужно мастеру проекта, не только админу
             return [IsAuthenticated()]
         return super().get_permissions()
 
@@ -209,6 +211,13 @@ class TemplateViewSet(_Catalog):
         ])
 
     @action(detail=True, methods=["post"])
+    def team(self, request, pk=None):
+        """Предложение команды проекта по ролям шаблона (мастер)."""
+        city = get_object_or_404(City.objects.select_related("directorate"), pk=request.data.get("city"))
+        owner = User.objects.filter(pk=request.data.get("owner")).first()
+        return Response(services.suggest_team(self.get_object(), city, owner))
+
+    @action(detail=True, methods=["post"])
     def duplicate(self, request, pk=None):
         src = self.get_object()
         copy = Template.objects.create(project_type=src.project_type, name=f"{src.name} (копия)")
@@ -251,6 +260,16 @@ class TemplateTaskViewSet(_Reorder, _Catalog):
 class TemplateLinkViewSet(_Catalog):
     queryset = TemplateLink.objects.all()
     serializer_class = TemplateLinkSerializer
+
+    @transaction.atomic
+    def perform_create(self, ser):
+        link = ser.save()  # связь с циклом откатывается вместе с ошибкой
+        services.template_preview(link.pred.phase.template, date.today(), services.WorkCalendar())
+
+    @transaction.atomic
+    def perform_update(self, ser):
+        link = ser.save()
+        services.template_preview(link.pred.phase.template, date.today(), services.WorkCalendar())
 
 
 # --- Проекты ---------------------------------------------------------------------------
@@ -312,6 +331,22 @@ class ProjectViewSet(viewsets.ModelViewSet):
     def retrieve(self, request, pk=None):
         return Response(_project_detail(self.get_object(), request.user))
 
+    @action(detail=False, methods=["post"])
+    def priority(self, request):
+        """{order: [id…], priority: [id…]} — порядок проектов компании и ★ приоритетные."""
+        if not perm.can_prioritize(request.user):
+            raise PermissionDenied("Порядок проектов меняют администратор и директор по развитию.")
+        order = [int(i) for i in request.data.get("order") or []]
+        star = {int(i) for i in request.data.get("priority") or []}
+        with transaction.atomic():
+            ps = Project.objects.in_bulk(order)
+            for i, pid in enumerate(order, 1):
+                if p := ps.get(pid):
+                    p.rank, p.is_priority = i, pid in star
+            Project.objects.bulk_update(ps.values(), ["rank", "is_priority"])
+        services.log(None, request.user, "Изменён порядок проектов", f"приоритетных: {len(star)}")
+        return Response({"updated": len(ps)})
+
     def create(self, request):
         """Мастер: тип/шаблон, дата старта, правки плана → черновик (или сразу утвердить)."""
         if not perm.can_create(request.user):
@@ -326,8 +361,11 @@ class ProjectViewSet(viewsets.ModelViewSet):
             int(k): (_date(v[0], "overrides"), _date(v[1], "overrides"))
             for k, v in (d.get("overrides") or {}).items()
         }
+        team = {int(k): int(v) for k, v in (d.get("team") or {}).items() if v}
+        if User.objects.filter(pk__in=team.values(), is_active=True).count() != len(set(team.values())):
+            raise ValidationError({"team": "Неизвестный исполнитель."})
         p = services.create_from_template(
-            template=tpl, user=request.user, start_date=start, overrides=overrides,
+            template=tpl, user=request.user, start_date=start, overrides=overrides, team=team,
             name=d["name"], city=get_object_or_404(City, pk=d["city"]), owner=owner,
             gpp_deadline=_date(d.get("gpp_deadline"), "gpp_deadline"),
             area_m2=d.get("area_m2") or None, volume_bn=d.get("volume_bn") or None,
@@ -522,8 +560,8 @@ class TaskViewSet(mixins.RetrieveModelMixin, mixins.UpdateModelMixin, viewsets.G
     @action(detail=True, methods=["post"])
     def start(self, request, pk=None):
         t = self.get_object()
-        services.start(t, request.user)
-        return Response({"task": self._ok(t)})
+        impact = services.start(t, request.user, _date(request.data.get("date"), "date"))
+        return Response({"task": self._ok(t), "impact": impact})
 
     @action(detail=True, methods=["post"])
     def stop(self, request, pk=None):
@@ -534,8 +572,8 @@ class TaskViewSet(mixins.RetrieveModelMixin, mixins.UpdateModelMixin, viewsets.G
     @action(detail=True, methods=["post"])
     def reopen(self, request, pk=None):
         t = self.get_object()
-        services.reopen(t, request.user)
-        return Response({"task": self._ok(t)})
+        impact = services.reopen(t, request.user)
+        return Response({"task": self._ok(t), "impact": impact})
 
     @action(detail=True, methods=["post"])
     def forecast(self, request, pk=None):
@@ -549,12 +587,21 @@ class TaskViewSet(mixins.RetrieveModelMixin, mixins.UpdateModelMixin, viewsets.G
         return Response({"task": self._ok(t), "impact": impact})
 
     @action(detail=True, methods=["post"])
+    def fact(self, request, pk=None):
+        """{start?, finish?} — факт начала/окончания из ячейки таблицы."""
+        t = self.get_object()
+        d = request.data
+        impact = services.set_fact(t, request.user, fact_start=_date(d.get("start"), "start"),
+                                  fact_finish=_date(d.get("finish"), "finish"))
+        return Response({"task": self._ok(t), "impact": impact})
+
+    @action(detail=True, methods=["post"])
     def baseline(self, request, pk=None):
         t = self.get_object()
         d = request.data
-        services.set_baseline(t, request.user, start=_date(d.get("start"), "start"),
-                              finish=_date(d.get("finish"), "finish"), reason=d.get("reason", ""))
-        return Response({"task": self._ok(t)})
+        impact = services.set_baseline(t, request.user, start=_date(d.get("start"), "start"),
+                                       finish=_date(d.get("finish"), "finish"), reason=d.get("reason", ""))
+        return Response({"task": self._ok(t), "impact": impact})
 
     @action(detail=True, methods=["post"])
     def assign(self, request, pk=None):
@@ -609,11 +656,13 @@ class TaskLinkViewSet(mixins.CreateModelMixin, mixins.UpdateModelMixin, mixins.D
         if not perm.can_work(self.request.user, project):
             raise PermissionDenied("Недостаточно прав.")
 
+    @transaction.atomic
     def perform_create(self, ser):
         self._check(ser.validated_data["pred"].project)
-        link = ser.save()
+        link = ser.save()  # связь с циклом откатывается вместе с ошибкой
         services.check_links(link.pred.project)
 
+    @transaction.atomic
     def perform_update(self, ser):
         self._check(ser.instance.pred.project)
         link = ser.save()
@@ -749,6 +798,10 @@ class AccessRoleViewSet(viewsets.ModelViewSet):
             raise ValidationError("Системную роль удалить нельзя — измените её права.")
         if get_user_model().objects.filter(profile__role=r.code).exists():
             raise ValidationError("У роли есть пользователи — сначала назначьте им другую роль.")
+        if r.function and (r.function.templatetask_set.exists() or r.function.task_set.exists()):
+            raise ValidationError("Роль указана в шаблонах или задачах — сначала замените её там.")
+        if r.function:
+            r.function.delete()
         r.delete()
 
 

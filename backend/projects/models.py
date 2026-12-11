@@ -36,6 +36,8 @@ class AccessRole(models.Model):
     tier_by_directorate = models.BooleanField(default=False, help_text="Тир только по своему управлению.")
     is_system = models.BooleanField(default=False)
     order = models.PositiveIntegerField(default=0)
+    # роль = должность: её «функция» в шаблонах и задачах (по ней подбирается исполнитель)
+    function = models.OneToOneField("Function", null=True, blank=True, on_delete=models.SET_NULL, related_name="access_role")
 
     class Meta:
         ordering = ["order", "name"]
@@ -85,7 +87,7 @@ class City(models.Model):
 class Profile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
     middle_name = models.CharField("Отчество", max_length=150, blank=True)
-    role = models.CharField(max_length=40, default=Role.EXECUTOR)  # AccessRole.code
+    role = models.CharField(max_length=40, default=Role.DEV_MANAGER)  # AccessRole.code
     function = models.ForeignKey(
         Function, null=True, blank=True, on_delete=models.SET_NULL
     )
@@ -265,9 +267,12 @@ class Project(models.Model):
         User, null=True, on_delete=models.SET_NULL, related_name="+"
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    # приоритет компании: ★ и ручной порядок (админ и директор по развитию)
+    is_priority = models.BooleanField("Приоритетный", default=False)
+    rank = models.PositiveIntegerField(default=0)
 
     class Meta:
-        ordering = ["name"]
+        ordering = ["-is_priority", "rank", "name"]
 
     def __str__(self):
         return self.name

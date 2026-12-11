@@ -17,9 +17,6 @@ export default function DictionariesPage() {
           { key: "name", label: "Город" },
           { key: "directorate", label: "Управление", type: "select", options: dirs.map((d) => ({ value: String(d.id), label: d.name })) },
         ]} />
-        <Crud title="Функции (ответственные в задачах)" path="/functions/" fields={[
-          { key: "name", label: "Функция" }, { key: "order", label: "Порядок", type: "number" },
-        ]} hint="Юрист, ГИП, Специалист ОКА… Подсказывают, кого назначать исполнителем." />
         <Crud title="Ключевые вехи" path="/milestones/" fields={[
           { key: "code", label: "Код", width: 70 }, { key: "name", label: "Название" }, { key: "order", label: "Порядок", type: "number" },
         ]} />

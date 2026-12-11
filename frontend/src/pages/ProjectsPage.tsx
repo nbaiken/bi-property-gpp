@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Card, Group, Loader, Stack, Switch, Table, TextInput, Title } from "@mantine/core";
+import { Button, Card, Group, Loader, Stack, Switch, Table, Text, TextInput, Title } from "@mantine/core";
 import { useNavigate } from "react-router-dom";
 import { api, hasPerm } from "../api";
 import { useAuth } from "../auth/AuthContext";
@@ -55,7 +55,7 @@ export default function ProjectsPage() {
             <Table.Tbody>
               {list.map((p) => (
                 <Table.Tr key={p.id} className="clickable" onClick={() => navigate(`/projects/${p.id}`)}>
-                  <Table.Td fw={600}>{p.name}</Table.Td>
+                  <Table.Td fw={600}>{p.is_priority && <Text span c="yellow.7">★ </Text>}{p.name}</Table.Td>
                   <Table.Td>{p.type}</Table.Td>
                   <Table.Td>{p.city}</Table.Td>
                   <Table.Td>{STAGE[p.stage]}</Table.Td>

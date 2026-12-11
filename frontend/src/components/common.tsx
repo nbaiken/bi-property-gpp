@@ -13,6 +13,7 @@ export function HealthBadge({ health }: { health: Health }) {
 export function DelayBadge({ days, done }: { days: number; done?: boolean }) {
   if (done) return <Badge color="teal" variant="light">выполнено</Badge>;
   if (days > 0) return <Badge color="red" variant="light">+{days} дн</Badge>;
+  if (days < 0) return <Badge color="teal" variant="light">−{-days} дн</Badge>;
   return <Badge color="gray" variant="transparent">в срок</Badge>;
 }
 
@@ -58,7 +59,7 @@ export function PersonSelect({
   const rest_ = people.filter((p) => !(functionId && p.function_id === functionId));
   const opt = (p: Person) => ({ value: String(p.id), label: p.function ? `${p.name} · ${p.function}` : p.name });
   const data = match.length
-    ? [{ group: "Подходящая функция", items: match.map(opt) }, { group: "Все", items: rest_.map(opt) }]
+    ? [{ group: "Подходящая роль", items: match.map(opt) }, { group: "Все", items: rest_.map(opt) }]
     : people.map(opt);
   return (
     <Select

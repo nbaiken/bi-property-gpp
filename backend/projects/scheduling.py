@@ -6,13 +6,15 @@
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from heapq import heappop, heappush
 
 
 class CycleError(ValueError):
-    pass
+    def __init__(self, msg: str, ids: list[int] | None = None):
+        super().__init__(msg)
+        self.ids = ids or []  # задачи цикла по порядку связей
 
 
 class WorkCalendar:
@@ -44,6 +46,10 @@ class WorkCalendar:
     def finish(self, start: date, duration: int) -> date:
         return self.add(self.next_working(start), max(duration, 1) - 1)
 
+    def start_for(self, finish: date, duration: int) -> date:
+        """Начало задачи длительностью duration, кончающейся в finish."""
+        return self.add(finish, -(max(duration, 1) - 1))
+
     def count(self, start: date, finish: date) -> int:
         """Рабочих дней в [start, finish] включительно, минимум 1."""
         n, d = 0, start
@@ -67,6 +73,7 @@ class Item:
     start: date | None = None
     finish: date | None = None
     actual_finish: date | None = None
+    actual_start: date | None = None
 
 
 @dataclass
@@ -102,7 +109,14 @@ def _topo(items: dict[int, Item], links: list[Link]) -> list[int]:
             if indeg[ln.succ] == 0:
                 heappush(heap, (items[ln.succ].order, ln.succ))
     if len(out) != len(items):
-        raise CycleError("Связи задач образуют цикл.")
+        # у каждой оставшейся задачи есть предшественник среди оставшихся — идём назад до повтора
+        left = set(items) - set(out)
+        pred = {ln.succ: ln.pred for ln in links if ln.pred in left and ln.succ in left}
+        u, path = next(iter(left)), []
+        while u not in path:
+            path.append(u)
+            u = pred[u]
+        raise CycleError("Связи задач образуют цикл.", path[path.index(u):][::-1])
     return out
 
 
@@ -122,38 +136,53 @@ def schedule(items: list[Item], links: list[Link], project_start: date, cal: Wor
     return {i.id: (i.start, i.finish) for i in items}
 
 
-def cascade(items: list[Item], links: list[Link], cal: WorkCalendar, roots: set[int] | None = None) -> dict[int, tuple[date, date]]:
-    """Сдвигает преемников только позже, если иначе не успевают.
+def reflow(items: list[Item], links: list[Link], cal: WorkCalendar, roots: set[int],
+           before: dict[int, Item] | None = None) -> dict[int, tuple[date, date]]:
+    """Пересчёт потомков roots день в день по связям и длительностям — в обе стороны.
 
-    Задачи никогда не подтягиваются раньше и выполненные не трогаются —
-    поэтому даты импортированных проектов остаются как есть, пока ничего не
-    сдвинули. roots — изменённые задачи: трогаются только их потомки.
-    Возвращает только изменившиеся задачи.
+    before — корни до правки: тогда потомок сдвигается ровно на столько, на сколько сдвинулось
+    его ограничение, и паузы между задачами сохраняются. Без before — ставится вплотную.
+    Выполненные задачи не трогаются (их связи считаются от факта окончания),
+    начатые стоят от факта начала. Возвращает только изменившиеся задачи.
     """
     by_id = {i.id: i for i in items}
+    orig = {i.id: replace(i) for i in items} | (before or {})
     preds: dict[int, list[Link]] = {i: [] for i in by_id}
+    succs: dict[int, list[int]] = {}
     for ln in links:
         if ln.succ in by_id and ln.pred in by_id:
             preds[ln.succ].append(ln)
-    scope = None
-    if roots is not None:
-        succs: dict[int, list[int]] = {}
-        for ln in links:
             succs.setdefault(ln.pred, []).append(ln.succ)
-        scope, stack = set(), list(roots)
-        while stack:
-            for s in succs.get(stack.pop(), []):
-                if s not in scope:
-                    scope.add(s)
-                    stack.append(s)
+    scope, stack = set(), list(roots)
+    while stack:
+        for s in succs.get(stack.pop(), []):
+            if s not in scope:
+                scope.add(s)
+                stack.append(s)
     changed = {}
     for tid in _topo(by_id, links):
         it = by_id[tid]
-        if (scope is not None and tid not in scope) or it.actual_finish or not it.start:
+        if tid not in scope or it.actual_finish:
             continue
-        cands = [c for ln in preds[tid] if (c := _constraint(cal, ln, by_id[ln.pred]))]
-        if cands and max(cands) > it.start:
-            it.start = cal.next_working(max(cands))
-            it.finish = cal.finish(it.start, it.duration)
-            changed[tid] = (it.start, it.finish)
+        if it.actual_start:
+            start = cal.next_working(it.actual_start)
+        else:
+            cands = [c for ln in preds[tid] if (c := _constraint(cal, ln, by_id[ln.pred]))]
+            if not cands:
+                continue
+            new_c = max(cands)
+            olds = [c for ln in preds[tid] if (c := _constraint(cal, ln, orig[ln.pred]))]
+            if before and it.start and olds:
+                # сдвиг на ту же дельту в рабочих днях — пауза перед задачей сохраняется
+                o, n = cal.next_working(max(olds)), cal.next_working(new_c)
+                k = cal.count(min(o, n), max(o, n)) - 1
+                start = cal.add(it.start, k if n >= o else -k)
+            else:
+                start = cal.next_working(new_c)
+        # длина — по текущим датам задачи (то, что видно в таблице); поле duration могло устареть после импорта
+        dur = cal.count(it.start, it.finish) if it.start and it.finish else it.duration
+        finish = cal.finish(start, dur)
+        if (start, finish) != (it.start, it.finish):
+            it.start, it.finish = start, finish
+            changed[tid] = (start, finish)
     return changed

@@ -105,7 +105,7 @@ export default function TemplateEditorPage() {
       <HScroll minWidth={1100}>
       <Table fz="sm" verticalSpacing={4}>
         <Table.Thead>
-          <Table.Tr><Table.Th w={90}>Код</Table.Th><Table.Th>Задача</Table.Th><Table.Th w={90}>Раб. дн.</Table.Th><Table.Th w={190}>Функция</Table.Th><Table.Th w={150}>Веха</Table.Th><Table.Th>Зависит от</Table.Th><Table.Th w={110} /></Table.Tr>
+          <Table.Tr><Table.Th w={90}>Код</Table.Th><Table.Th>Задача</Table.Th><Table.Th w={90}>Раб. дн.</Table.Th><Table.Th w={190}>Роль</Table.Th><Table.Th w={150}>Веха</Table.Th><Table.Th>Зависит от</Table.Th><Table.Th w={110} /></Table.Tr>
         </Table.Thead>
         <Table.Tbody>
           {ph.tasks.map((x, j) => (

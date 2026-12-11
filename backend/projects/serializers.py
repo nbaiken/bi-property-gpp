@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from rest_framework import serializers
 
 from .models import (
@@ -313,12 +314,30 @@ class AccessRoleSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = AccessRole
-        fields = ["id", "code", "name", "permissions", "tier_level", "tier_by_directorate", "is_system", "order", "users_count"]
-        read_only_fields = ["code", "is_system", "users_count"]
+        fields = ["id", "code", "name", "permissions", "tier_level", "tier_by_directorate", "is_system", "order", "users_count", "function"]
+        read_only_fields = ["code", "is_system", "users_count", "function"]
 
+    def validate_name(self, v):
+        # имя роли = имя должности в шаблонах и задачах, оно уникально
+        clash = Function.objects.filter(name__iexact=v.strip())
+        if self.instance and self.instance.function_id:
+            clash = clash.exclude(pk=self.instance.function_id)
+        if clash.exists():
+            raise serializers.ValidationError("Роль с таким названием уже есть.")
+        return v.strip()
+
+    @transaction.atomic
     def create(self, data):
         import uuid
-        return AccessRole.objects.create(code=f"role-{uuid.uuid4().hex[:8]}", **data)
+        fn = Function.objects.create(name=data["name"])
+        return AccessRole.objects.create(code=f"role-{uuid.uuid4().hex[:8]}", function=fn, **data)
+
+    @transaction.atomic
+    def update(self, r, data):
+        r = super().update(r, data)
+        if r.function_id and "name" in data:
+            Function.objects.filter(pk=r.function_id).update(name=r.name)
+        return r
 
     def get_users_count(self, r):
         return User.objects.filter(profile__role=r.code, is_active=True).count()

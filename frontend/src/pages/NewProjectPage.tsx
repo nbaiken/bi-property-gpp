@@ -33,6 +33,13 @@ interface PreviewRow {
   finish: string;
 }
 
+interface TeamRow {
+  function: number;
+  function_name: string;
+  tasks: number;
+  user: number | null;
+}
+
 export default function NewProjectPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -49,6 +56,16 @@ export default function NewProjectPage() {
   const [rows, setRows] = useState<PreviewRow[]>([]);
   const [overrides, setOverrides] = useState<Record<number, [string, string]>>({});
   const [busy, setBusy] = useState(false);
+  const [team, setTeam] = useState<TeamRow[]>([]);
+
+  const loadTeam = async () => {
+    try {
+      setTeam(await api.post<TeamRow[]>(`/templates/${f.template}/team/`, { city: Number(f.city), owner: f.owner }));
+      setStep(1);
+    } catch (e) {
+      notifyError(e);
+    }
+  };
 
   useEffect(() => {
     api.get<ProjectType[]>("/project-types/").then(setTypes).catch(notifyError);
@@ -65,7 +82,7 @@ export default function NewProjectPage() {
     try {
       setRows(await api.post<PreviewRow[]>(`/templates/${f.template}/preview/`, { start_date: iso(start) }));
       setOverrides({});
-      setStep(2);
+      setStep(3);
     } catch (e) {
       notifyError(e);
     }
@@ -79,6 +96,7 @@ export default function NewProjectPage() {
       const p = await api.post<ProjectDetail>("/projects/", {
         template: Number(f.template), name: f.name, city: Number(f.city), owner: f.owner, start_date: iso(start),
         gpp_deadline: iso(f.gpp), area_m2: f.area || null, volume_bn: f.volume || null, overrides, approve,
+        team: Object.fromEntries(team.map((r) => [r.function, r.user])),
       });
       navigate(`/projects/${p.id}`);
     } catch (e) {
@@ -112,7 +130,35 @@ export default function NewProjectPage() {
               <NumberInput label="Площадь, м²" value={f.area} onChange={(v) => setF({ ...f, area: v })} thousandSeparator=" " />
               <NumberInput label="Потенциал, млрд ₸" value={f.volume} onChange={(v) => setF({ ...f, volume: v })} decimalScale={2} />
             </SimpleGrid>
-            <Group justify="flex-end" mt="md"><Button disabled={!step1ok} onClick={() => setStep(1)}>Далее</Button></Group>
+            <Group justify="flex-end" mt="md"><Button disabled={!step1ok} onClick={loadTeam}>Далее</Button></Group>
+          </Card>
+        </Stepper.Step>
+
+        <Stepper.Step label="Команда" description="кто по каким ролям">
+          <Card mt="md" maw={720}>
+            <Text size="sm" c="dimmed" mb="sm">
+              Подобрано автоматически: единственный по роли → из управления проекта → у кого меньше открытых задач → владелец. Можно поменять.
+            </Text>
+            <Table verticalSpacing={6}>
+              <Table.Thead><Table.Tr><Table.Th>Роль</Table.Th><Table.Th>Задач</Table.Th><Table.Th>Исполнитель</Table.Th></Table.Tr></Table.Thead>
+              <Table.Tbody>
+                {team.map((r, i) => (
+                  <Table.Tr key={r.function}>
+                    <Table.Td fw={500}>{r.function_name}</Table.Td>
+                    <Table.Td>{r.tasks}</Table.Td>
+                    <Table.Td>
+                      <PersonSelect value={r.user} functionId={r.function}
+                        onChange={(v) => setTeam(team.map((x, j) => (j === i ? { ...x, user: v } : x)))} />
+                    </Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+            {!team.length && <Text size="sm" c="dimmed">В шаблоне не указаны роли у задач.</Text>}
+            <Group justify="flex-end" mt="md">
+              <Button variant="default" onClick={() => setStep(0)}>Назад</Button>
+              <Button onClick={() => setStep(2)}>Далее</Button>
+            </Group>
           </Card>
         </Stepper.Step>
 
@@ -121,7 +167,7 @@ export default function NewProjectPage() {
             <DateInput label="Дата старта проекта" required valueFormat="DD.MM.YYYY" value={start} onChange={setStart} />
             <Text size="xs" c="dimmed" mt="xs">Сроки считаются в рабочих днях с учётом праздников РК, по длительностям и связям шаблона.</Text>
             <Group justify="flex-end" mt="md">
-              <Button variant="default" onClick={() => setStep(0)}>Назад</Button>
+              <Button variant="default" onClick={() => setStep(1)}>Назад</Button>
               <Button disabled={!start} onClick={preview}>Рассчитать график</Button>
             </Group>
           </Card>
@@ -132,7 +178,7 @@ export default function NewProjectPage() {
             <Group justify="space-between" mb="sm">
               <Text>Задач: {rows.length} · старт {fmtDate(iso(start))} · окончание {fmtDate(end)}</Text>
               <Group>
-                <Button variant="default" onClick={() => setStep(1)}>Назад</Button>
+                <Button variant="default" onClick={() => setStep(2)}>Назад</Button>
                 <Button variant="light" loading={busy} onClick={() => save(false)}>Сохранить черновик</Button>
                 {canApprove && <Button loading={busy} onClick={() => save(true)}>Создать и утвердить</Button>}
               </Group>

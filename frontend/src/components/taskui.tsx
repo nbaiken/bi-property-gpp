@@ -6,7 +6,7 @@ import { api } from "../api";
 import { dueText, fmtDate, TASK_STATE } from "../lib";
 import type { Impact, Task } from "../types";
 import { notifyError } from "./common";
-import { notifyImpact } from "./TaskDialogs";
+import { notifyImpact, openStartWithDate } from "./TaskDialogs";
 
 /** Переходы статуса задачи: начать, выполнить, вернуть в план, снять отметку. */
 export async function taskAction(t: Task, action: "start" | "stop" | "complete" | "reopen", onDone: () => void) {
@@ -50,7 +50,8 @@ export function TaskStateBadge({ t, canEdit, canReopen, userId, onDone }: { t: T
     <Menu position="bottom-start" withinPortal>
       <Menu.Target>{badge}</Menu.Target>
       <Menu.Dropdown>
-        {t.state !== "done" && t.state !== "in_progress" && <Menu.Item onClick={() => taskAction(t, "start", onDone)}>▶ Взять в работу</Menu.Item>}
+        {t.state !== "done" && t.state !== "in_progress" && <Menu.Item onClick={() => taskAction(t, "start", onDone)}>▶ Взять в работу (сегодня)</Menu.Item>}
+        {t.state !== "done" && t.state !== "in_progress" && <Menu.Item onClick={() => openStartWithDate(t, onDone)}>▶ Взять в работу с датой…</Menu.Item>}
         {t.state === "in_progress" && <Menu.Item onClick={() => taskAction(t, "stop", onDone)}>⏸ Вернуть в план</Menu.Item>}
         {t.state !== "done" && <Menu.Item color="teal" onClick={() => taskAction(t, "complete", onDone)}>✓ Выполнена (сегодня)</Menu.Item>}
         {t.state === "done" && (canReopen || canUndo(t, userId)

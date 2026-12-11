@@ -64,7 +64,7 @@ export function Gantt({
   const years: number[] = [];
   for (let y = dayjs(y0).year(); y <= dayjs(y1).year(); y++) years.push(y);
   const today = Date.now();
-  const maxChars = Math.floor((labelWidth - (mode === "both" ? 56 : 12)) / 7);
+  const maxChars = Math.floor((labelWidth - (mode === "both" ? 56 : 12)) / 7.5);
 
   return (
     <div ref={ref} style={{ width: "100%", overflowX: "auto" }}>
@@ -85,7 +85,7 @@ export function Gantt({
             return (
               <g key={r.id} className={onRowClick ? "clickable" : undefined} onClick={() => onRowClick?.(r.id)}>
                 <rect x={0} y={y} width={W} height={rowH} fill={r.id === selected ? "#E8EBFF" : i % 2 ? "#FAFBFD" : "transparent"} />
-                <text x={6} y={y + rowH / 2} dy="0.35em" fontSize={12} fontWeight={r.id === selected ? 700 : 500} fill="#1E1E4F">
+                <text x={6} y={y + rowH / 2} dy="0.35em" fontSize={13} fontWeight={600} fill="#1E1E4F">
                   {r.label.length > maxChars ? r.label.slice(0, maxChars - 1) + "…" : r.label}
                   <title>{r.label}</title>
                 </text>
@@ -172,9 +172,9 @@ export function GanttLegend({ groups, mode, marksLabel = "Вехи", statuses }:
     <div style={{ display: "flex", flexWrap: "wrap", rowGap: 6, marginBottom: 10 }}>
       {uniq.map((g) => item(g.group, bar(g.color), g.group))}
       <span style={{ width: "100%" }} />
-      {mode === "both" && item("plan", bar("#8893cf", 0.45, 8), "верхняя полоса — план (ГПП)")}
+      {mode === "both" && item("plan", bar("#8893cf", 0.45, 8), "верхняя полоса — план")}
       {mode === "both" && item("fc", bar("#27348B"), "нижняя — прогноз")}
-      {item("mp", <Diamond fill="#fff" stroke="#27348B" />, `${marksLabel}: по плану`)}
+      {item("mp", <Diamond fill="#fff" stroke="#27348B" />, marksLabel)}
       {item("mf", <Diamond fill="#0922D6" stroke="#fff" />, "по прогнозу")}
       {item("ml", <Diamond fill="#E5484D" stroke="#fff" />, "позже плана")}
       {item("md", <Diamond fill="#2FA36B" stroke="#fff" />, "выполнена")}

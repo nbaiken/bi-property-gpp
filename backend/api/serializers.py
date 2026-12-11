@@ -102,6 +102,9 @@ class UserSerializer(serializers.ModelSerializer):
         return value
 
     def _save_profile(self, user, data):
+        if data and "role" in data:
+            from projects.models import AccessRole
+            data["function"] = AccessRole.objects.get(code=data["role"]).function  # должность = роль
         if data:
             for k, v in data.items():
                 setattr(user.profile, k, v)

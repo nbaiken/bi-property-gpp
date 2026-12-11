@@ -10,10 +10,10 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import "@mantine/core/styles.css";
 import "@mantine/dates/styles.css";
 import "@mantine/notifications/styles.css";
-import "@fontsource/montserrat/400.css";
-import "@fontsource/montserrat/500.css";
-import "@fontsource/montserrat/600.css";
-import "@fontsource/montserrat/700.css";
+import "@fontsource/inter/400.css";
+import "@fontsource/inter/500.css";
+import "@fontsource/inter/600.css";
+import "@fontsource/inter/700.css";
 import "./styles.css";
 
 import App from "./App";
@@ -38,6 +38,7 @@ import CalendarPage from "./pages/admin/CalendarPage";
 import AuditPage from "./pages/admin/AuditPage";
 import TierAccessPage from "./pages/admin/TierAccessPage";
 import RolesPage from "./pages/admin/RolesPage";
+import PriorityPage from "./pages/admin/PriorityPage";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -60,6 +61,7 @@ createRoot(document.getElementById("root")!).render(
                     <Route path="notifications" element={<NotificationsPage />} />
                     <Route path="tiers" element={<TiersPage />} />
                     <Route path="admin/audit" element={<AuditPage />} />
+                    <Route path="admin/priority" element={<PriorityPage />} />
                     <Route element={<RequireAdmin />}>
                       <Route path="admin/users" element={<UsersPage />} />
                       <Route path="admin/types" element={<TypesPage />} />

@@ -42,9 +42,9 @@ DEMO = [
     ("head.north@bi-property.local", "Демо", "Руководитель развития Север", Role.DEV_HEAD, "Менеджер по развитию", None),
     ("head.south@bi-property.local", "Демо", "Руководитель развития Юг", Role.DEV_HEAD, "Менеджер по развитию", None),
     ("manager@bi-property.local", "Демо", "Менеджер по развитию", Role.DEV_MANAGER, "Менеджер по развитию", None),
-    ("lawyer@bi-property.local", "Демо", "Юрист", Role.EXECUTOR, "Юрист", None),
-    ("tech@bi-property.local", "Демо", "ГИП", Role.EXECUTOR, "ГИП", None),
-    ("assets@bi-property.local", "Демо", "Корп. активы", Role.EXECUTOR, "Специалист ОКА", None),
+    ("lawyer@bi-property.local", "Демо", "Юрист", None, "Юрист", None),
+    ("tech@bi-property.local", "Демо", "ГИП", None, "ГИП", None),
+    ("assets@bi-property.local", "Демо", "Корп. активы", None, "Специалист ОКА", None),
 ]
 
 
@@ -70,6 +70,11 @@ class Command(BaseCommand):
                 for i, (block, label, kind) in enumerate(PASSPORT):
                     PassportField.objects.create(project_type=t, block=block, label=label, kind=kind, order=i)
 
+        from projects.models import AccessRole
+        from projects.rbac import create_default_roles, sync_position_roles
+        create_default_roles(AccessRole, Function)
+        sync_position_roles(AccessRole, Function)
+
         n = 0
         for y in range(2024, 2033):
             for d, name in holidays.KZ(years=y).items():
@@ -88,12 +93,9 @@ class Command(BaseCommand):
                 continue
             u = User.objects.create_user(username=email, email=email, password=pwd,
                                          first_name=first, last_name=last)
-            u.profile.role = role
-            u.profile.function = Function.objects.filter(name=fn).first() if fn else None
+            r = AccessRole.objects.get(code=role) if role else AccessRole.objects.get(function__name=fn)
+            u.profile.role, u.profile.function = r.code, r.function
             u.profile.directorate = Directorate.objects.filter(name=dirn).first() if dirn else None
             u.profile.save()
-        from projects.models import AccessRole
-        from projects.rbac import create_default_roles
-        create_default_roles(AccessRole)
         self.stdout.write(self.style.SUCCESS("Справочники и демо-пользователи готовы."))
 

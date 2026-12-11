@@ -168,3 +168,8 @@ class CanAdminUsers(BasePermission):
 
     def has_permission(self, request, view):
         return bool(request.user and request.user.is_authenticated and perms(request.user)["users_admin"] == "edit")
+
+
+def can_prioritize(user) -> bool:
+    """Порядок и ★ приоритетных проектов: администратор и директор по развитию."""
+    return user.is_staff or role(user) == "dev_director"

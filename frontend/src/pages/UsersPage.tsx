@@ -42,13 +42,11 @@ function notifyError(err: unknown, title: string) {
 function UserForm({
   user,
   onDone,
-  fns,
   dirs,
   roles,
 }: {
   user?: User;
   onDone: (saved: User) => void;
-  fns: Named[];
   dirs: Named[];
   roles: RoleOpt[];
 }) {
@@ -63,8 +61,7 @@ function UserForm({
       is_staff: user?.is_staff ?? false,
       is_active: user?.is_active ?? true,
       password: "",
-      role: (user?.role ?? "executor") as UserInput["role"],
-      function: (user?.function as number | null) ?? null, // в админ-API функция — id
+      role: (user?.role ?? "dev_manager") as UserInput["role"],
       directorate: user?.directorate ?? null,
     },
     validate: {
@@ -105,16 +102,11 @@ function UserForm({
           label={editing ? "Новый пароль (необязательно)" : "Пароль"}
           {...form.getInputProps("password")}
         />
-        <Select label="Роль" data={roles.map((r) => ({ value: r.code, label: r.name }))} {...form.getInputProps("role")} />
+        <Select label="Роль (должность)" description="По ней назначаются задачи в проектах" searchable allowDeselect={false}
+          data={roles.map((r) => ({ value: r.code, label: r.name }))} {...form.getInputProps("role")} />
         <Select
-          label="Функция (для назначения задач)"
-          clearable
-          data={fns.map((f) => ({ value: String(f.id), label: f.name }))}
-          value={form.values.function ? String(form.values.function) : null}
-          onChange={(v) => form.setFieldValue("function", v ? Number(v) : null)}
-        />
-        <Select
-          label="Управление (для директора управления)"
+          label="Управление"
+          placeholder="Север / Юг"
           clearable
           data={dirs.map((d) => ({ value: String(d.id), label: d.name }))}
           value={form.values.directorate ? String(form.values.directorate) : null}
@@ -124,10 +116,12 @@ function UserForm({
           label="Администратор (настройки системы)"
           {...form.getInputProps("is_staff", { type: "checkbox" })}
         />
-        <Switch
-          label="Активен"
-          {...form.getInputProps("is_active", { type: "checkbox" })}
-        />
+        {editing && (
+          <Switch
+            label="Активен"
+            {...form.getInputProps("is_active", { type: "checkbox" })}
+          />
+        )}
         <Button type="submit" loading={submitting} mt="sm">
           {editing ? "Сохранить" : "Создать"}
         </Button>
@@ -140,12 +134,10 @@ export default function UsersPage() {
   const { user: me } = useAuth();
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
-  const [fns, setFns] = useState<Named[]>([]);
   const [dirs, setDirs] = useState<Named[]>([]);
   const [roles, setRoles] = useState<RoleOpt[]>([]);
   useEffect(() => {
     api.get<RoleOpt[]>("/roles/").then(setRoles).catch(() => {});
-    api.get<Named[]>("/functions/").then(setFns).catch(() => {});
     api.get<Named[]>("/directorates/").then(setDirs).catch(() => {});
   }, []);
 
@@ -164,7 +156,6 @@ export default function UsersPage() {
       title: user ? "Редактировать пользователя" : "Новый пользователь",
       children: (
         <UserForm
-          fns={fns}
           dirs={dirs}
           roles={roles}
           user={user}
@@ -219,7 +210,6 @@ export default function UsersPage() {
             <Table.Th>ФИО</Table.Th>
             <Table.Th>Email</Table.Th>
             <Table.Th>Роль</Table.Th>
-            <Table.Th>Функция</Table.Th>
             <Table.Th>Статус</Table.Th>
             <Table.Th />
           </Table.Tr>
@@ -239,7 +229,6 @@ export default function UsersPage() {
                   </Badge>
                 )}
               </Table.Td>
-              <Table.Td>{fns.find((f) => f.id === u.function)?.name ?? "—"}</Table.Td>
               <Table.Td>
                 <Badge variant="light" color={u.is_active ? "teal" : "red"}>
                   {u.is_active ? "Активен" : "Отключён"}

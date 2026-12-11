@@ -1,5 +1,6 @@
 body {
   background: #f5f6fa;
+  font-variant-numeric: tabular-nums; /* даты и числа встают в столбик */
 }
 
 /* Таблицы с датами — цифры одной ширины */
@@ -29,7 +30,7 @@ body {
   cursor: pointer;
 }
 .gantt text {
-  font-family: Montserrat, sans-serif;
+  font-family: Inter, sans-serif;
 }
 
 /* Колонка «Готово» в ГПР всегда видна у правого края */

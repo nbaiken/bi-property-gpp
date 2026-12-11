@@ -69,7 +69,7 @@ export default function WorkspacePage() {
             <Table.Tbody>
               {w.projects.map((p) => (
                 <Table.Tr key={p.id} className="clickable" onClick={() => navigate(`/projects/${p.id}`)}>
-                  <Table.Td fw={600}>{p.name}</Table.Td>
+                  <Table.Td fw={600}>{p.is_priority && <Text span c="yellow.7">★ </Text>}{p.name}</Table.Td>
                   <Table.Td>{p.type}</Table.Td>
                   <Table.Td>{STATUS[p.status]}</Table.Td>
                   <Table.Td><HealthBadge health={p.health} /></Table.Td>

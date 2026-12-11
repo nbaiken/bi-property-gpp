@@ -77,7 +77,7 @@ uses the defaults. The backend entrypoint runs migrate, `seed`, `ensure_bucket`,
   token, sends credentials (refresh cookie), and retries once on 401 after a
   silent refresh. Add new API functions there.
 - UI text is in Russian — match the existing language.
-- Brand: `src/theme.ts` (BI Group digital palette, Montserrat) and
+- Brand: `src/theme.ts` (BI Group digital palette, Inter font) and
   `src/brand/Logo.tsx`. The private `@bi-education/design-system` package is
   not used. Light theme only.
 - Domain types in `src/types.ts`, formatting/labels in `src/lib.ts`; use

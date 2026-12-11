@@ -7,21 +7,37 @@ from django.utils import timezone
 from .models import Project, Task, fio
 
 
+def shift_days(tasks) -> int:
+    """Насколько сдвинулся конец группы задач: (факт/прогноз) окончания минус план, календарных дней."""
+    ends = [t.actual_finish or t.forecast_finish for t in tasks if t.actual_finish or t.forecast_finish]
+    bases = [t.base_finish for t in tasks if t.base_finish]
+    return (max(ends) - max(bases)).days if ends and bases else 0
+
+
+def key_task(p, tasks):
+    km = p.project_type.key_milestone_id
+    return next((t for t in tasks if km and t.milestone_id == km), None)
+
+
+def project_delay(p, tasks) -> int:
+    """Отставание проекта — сдвиг ключевой вехи (КТ9 ввод / КТ7 старт продаж); без неё — конца проекта."""
+    key = key_task(p, tasks)
+    return key.delay_days if key else shift_days(tasks)
+
+
 def project_status(p, tasks):
     """Светофор проекта как в исходном дашборде."""
     if p.status == Project.Status.PAUSED:
         return "paused", "Приостановлен"
     if p.status == Project.Status.DRAFT:
         return "draft", "Черновик"
-    km = p.project_type.key_milestone_id
-    key = next((t for t in tasks if km and t.milestone_id == km), None)
+    key = key_task(p, tasks)
     if key and p.gpp_deadline:
         end = key.actual_finish or key.forecast_finish
         if end and end > p.gpp_deadline:
             return "over", "Выход за срок ГПП"
-    ms_delay = max((t.delay_days for t in tasks if t.milestone_id and not t.done), default=0)
-    if ms_delay > 0:
-        return "late", "Задержка вех"
+    if project_delay(p, tasks) > 0:
+        return "late", "Отставание"
     return "ok", "В графике"
 
 
@@ -29,12 +45,13 @@ def project_row(p, tasks):
     today = timezone.localdate()
     open_ = [t for t in tasks if not t.done]
     code, label = project_status(p, tasks)
-    km = p.project_type.key_milestone_id
-    key = next((t for t in tasks if km and t.milestone_id == km), None)
+    key = key_task(p, tasks)
     key_end = key and (key.actual_finish or key.forecast_finish)
     return {
         "id": p.id,
         "name": p.name,
+        "is_priority": p.is_priority,
+        "rank": p.rank,
         "type": p.project_type.name,
         "type_id": p.project_type_id,
         "city": p.city.name,
@@ -53,7 +70,7 @@ def project_row(p, tasks):
         "key_base": key and key.base_finish,
         "key_forecast": key_end,
         "gpp_over_days": (key_end - p.gpp_deadline).days if key_end and p.gpp_deadline else None,
-        "max_delay": max((t.delay_days for t in open_), default=0),
+        "delay": project_delay(p, tasks),
         "tasks_total": len(tasks),
         "tasks_done": len(tasks) - len(open_),
         "overdue": sum(1 for t in open_ if t.forecast_finish and t.forecast_finish < today),
@@ -82,7 +99,7 @@ def roadmap(p, tasks):
         bs, bf = span("base_start", "base_finish")
         fs, ff = span("forecast_start", "forecast_finish")
         segs.append({"group": g, "color": meta[g][1], "base": [bs, bf], "forecast": [fs, ff],
-                     "delay": max((t.delay_days for t in ts if not t.done), default=0)})
+                     "delay": shift_days(ts)})
     ms = [
         {"code": t.milestone.code, "name": t.milestone.name, "base": t.base_finish,
          "forecast": t.actual_finish or t.forecast_finish, "done": t.done, "delay": t.delay_days}

@@ -8,6 +8,7 @@ import {
   Group,
   Indicator,
   ActionIcon,
+  Button,
   Menu,
   NavLink,
   Text,
@@ -104,6 +105,7 @@ export default function App() {
         {link("/my-tasks", "Мои задачи", "tasks")}
         {link("/tiers", "Доска тиров", "tiers")}
         {link("/projects", "Реестр проектов", "projects")}
+        {(user?.is_staff || user?.role === "dev_director") && link("/admin/priority", "Приоритет проектов", "projects")}
         {(hasPerm(user, "catalog_edit") || hasPerm(user, "users_admin") || hasPerm(user, "audit")) && (
           <>
             {collapsed ? <Divider my="sm" /> : (
@@ -139,6 +141,11 @@ export default function App() {
       </AppShell.Navbar>
 
       <AppShell.Main>
+        {location.pathname !== "/" && (
+          // назад по истории — дашборд вернётся с теми же фильтрами (они в адресе); без истории — на дашборд
+          <Button variant="subtle" size="xs" mb="xs" px={6} leftSection="←"
+            onClick={() => ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate("/"))}>Назад</Button>
+        )}
         <Outlet />
       </AppShell.Main>
     </AppShell>

@@ -15,10 +15,10 @@ import {
 } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { api } from "../api";
-import { fmtDate, fmtDateTime, TASK_STATE } from "../lib";
+import { fmtDateTime, TASK_STATE } from "../lib";
 import type { Phase, ProjectDetail, Task, TaskState } from "../types";
 import { HScroll, notifyError, notifyOk, PersonSelect } from "./common";
-import { openAddTask, openBaseline, openCompleteWithDate, openRaise, openShift } from "./TaskDialogs";
+import { DateCell, openAddTask, openBaseline, openCompleteWithDate, openRaise, openShift } from "./TaskDialogs";
 import { TaskDrawer } from "./TaskDrawer";
 import { TaskStateBadge } from "./taskui";
 
@@ -211,14 +211,14 @@ export function TaskTable({ project, userId, onChanged }: { project: ProjectDeta
                       <Text size="sm" lh={1.2}>{t.assignee_name ?? "—"}</Text>
                       {t.function_name && <Text size="xs" c="dimmed">{t.function_name}</Text>}
                     </Table.Td>
-                    <Table.Td>{fmtDate(t.base_start)}</Table.Td>
-                    <Table.Td>{fmtDate(t.base_finish)}</Table.Td>
+                    <Table.Td><DateCell task={t} kind="baseline" field="start" editable={can.edit_baseline && !t.is_deleted} withReason={!draft} onDone={onChanged} /></Table.Td>
+                    <Table.Td><DateCell task={t} kind="baseline" field="finish" editable={can.edit_baseline && !t.is_deleted} withReason={!draft} onDone={onChanged} /></Table.Td>
                     <Table.Td ta="center">{t.base_duration ?? "—"}</Table.Td>
-                    <Table.Td bg="royal.0">{t.actual_start ? fmtDate(t.actual_start) : <Text span size="xs" c="dimmed">не указано</Text>}</Table.Td>
-                    <Table.Td bg="royal.0">{t.actual_finish ? fmtDate(t.actual_finish) : <Text span size="xs" c="dimmed">не указано</Text>}</Table.Td>
+                    <Table.Td bg="royal.0"><DateCell task={t} kind="fact" field="start" editable={canTask(t) && !t.is_deleted && (!t.done || can.backdate)} onDone={onChanged} /></Table.Td>
+                    <Table.Td bg="royal.0"><DateCell task={t} kind="fact" field="finish" editable={canTask(t) && !t.is_deleted && (!t.done || can.backdate)} onDone={onChanged} /></Table.Td>
                     <Table.Td bg="royal.0" ta="center">{t.actual_duration ?? ""}</Table.Td>
-                    <Table.Td>{fmtDate(t.forecast_start)}</Table.Td>
-                    <Table.Td c={t.overdue_days ? "red" : undefined} fw={t.overdue_days ? 700 : undefined}>{fmtDate(t.forecast_finish)}</Table.Td>
+                    <Table.Td><DateCell task={t} kind="forecast" field="start" editable={canTask(t) && !t.done && !t.is_deleted} withReason onDone={onChanged} /></Table.Td>
+                    <Table.Td c={t.overdue_days ? "red" : undefined} fw={t.overdue_days ? 700 : undefined}><DateCell task={t} kind="forecast" field="finish" editable={canTask(t) && !t.done && !t.is_deleted} withReason onDone={onChanged} /></Table.Td>
                     <Table.Td ta="center" fw={700} c={t.delay_days > 0 ? "red" : t.delay_days < 0 ? "teal" : "dimmed"}>
                       {t.delay_days > 0 ? `+${t.delay_days}` : t.delay_days < 0 ? t.delay_days : "0"}
                     </Table.Td>

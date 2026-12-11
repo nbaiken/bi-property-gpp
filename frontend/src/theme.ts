@@ -3,7 +3,7 @@ import { createTheme, type MantineColorsTuple } from "@mantine/core";
 // Цифровая палитра брендбука BI Group (раздел 3.13):
 // #27348B — цвет лого (основной), #1E1E4F — тёмный, #0922D6 — акцентный синий,
 // #6767DB — фиолетовый, #4989E8 — голубой, #FBD1BA — персиковый акцент.
-// Шрифт: Gotham платный, в вебе — Montserrat (тоже из брендбука).
+// Шрифт: Inter — ровные цифры и кириллица в таблицах (по брендбуку Gotham/Montserrat).
 export const brand = {
   indigo: "#27348B",
   navy: "#1E1E4F",
@@ -31,11 +31,12 @@ export const theme = createTheme({
   primaryShade: { light: 6, dark: 4 },
   colors: { indigo, royal, peach },
   black: brand.navy,
-  fontFamily: "Montserrat, 'Segoe UI', Roboto, Arial, sans-serif",
-  headings: { fontFamily: "Montserrat, 'Segoe UI', Roboto, Arial, sans-serif", fontWeight: "700" },
+  fontFamily: "Inter, 'Segoe UI', Roboto, Arial, sans-serif",
+  headings: { fontFamily: "Inter, 'Segoe UI', Roboto, Arial, sans-serif", fontWeight: "700" },
   defaultRadius: "md",
   components: {
     Button: { defaultProps: { radius: "xl" } },
     Card: { defaultProps: { radius: "lg", withBorder: true } },
+    Badge: { styles: { root: { textTransform: "none", fontWeight: 600 } } },
   },
 });

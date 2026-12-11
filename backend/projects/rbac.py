@@ -50,12 +50,27 @@ DEFAULT_ROLES = [
      3, True),
     ("dev_head", "Руководитель отдела развития", _creator, None, False),
     ("dev_manager", "Менеджер по развитию", _creator, None, False),
-    ("executor", "Исполнитель", dict(projects_view="all", task_complete="assignee"), None, False),
 ]
 
 
-def create_default_roles(role_model):
+# Должности без особых прав (бывшие «функции»): все видят проекты и ведут сроки.
+POSITION_PERMS = dict(projects_view="all", tasks_manage="all", plan_manage="all", task_complete="assignee")
+
+
+def create_default_roles(role_model, function_model=None):
     for i, (code, name, perms, tier, by_dir) in enumerate(DEFAULT_ROLES):
-        role_model.objects.get_or_create(code=code, defaults=dict(
+        r, _ = role_model.objects.get_or_create(code=code, defaults=dict(
             name=name, permissions={**MINIMUM, **perms}, tier_level=tier,
             tier_by_directorate=by_dir, is_system=True, order=i))
+        if function_model and not r.function_id:
+            r.function = function_model.objects.get_or_create(name=name)[0]
+            r.save(update_fields=["function"])
+
+
+def sync_position_roles(role_model, function_model):
+    """У каждой функции (должности) есть роль с тем же названием."""
+    n = role_model.objects.count()
+    for f in function_model.objects.filter(access_role__isnull=True):
+        n += 1
+        role_model.objects.create(code=f"fn-{f.id}", name=f.name, function=f, order=n,
+                                  permissions={**MINIMUM, **POSITION_PERMS})

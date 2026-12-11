@@ -12,7 +12,7 @@ export const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 
 export const HEALTH: Record<Health, { label: string; color: string }> = {
   ok: { label: "В графике", color: "teal" },
-  late: { label: "Задержка вех", color: "orange" },
+  late: { label: "Отставание", color: "orange" },
   over: { label: "Выход за срок ГПП", color: "red" },
   paused: { label: "Приостановлен", color: "gray" },
   draft: { label: "Черновик", color: "indigo" },

@@ -1,3 +1,4 @@
+import { signedDays } from "../components/TaskDialogs";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActionIcon,
@@ -277,7 +278,7 @@ export default function ProjectPage() {
           <Title order={2}>{p.name}</Title>
           <Text c="dimmed" size="sm">
             {p.city} · владелец {p.owner} · выполнено {p.tasks_done} из {p.tasks_total}
-            {p.max_delay > 0 && <Text span c="red"> · макс. отставание задач +{p.max_delay} дн</Text>}
+            {p.delay !== 0 && <Text span c={p.delay > 0 ? "red" : "teal"}> · {p.delay > 0 ? "отставание" : "опережение"} {signedDays(p.delay)}</Text>}
           </Text>
         </div>
         <Group gap="xs">

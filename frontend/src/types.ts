@@ -181,6 +181,8 @@ export type Health = "ok" | "late" | "over" | "paused" | "draft";
 export interface ProjectRow {
   id: number;
   name: string;
+  is_priority: boolean;
+  rank: number;
   type: string;
   type_id: number;
   city: string;
@@ -199,7 +201,8 @@ export interface ProjectRow {
   key_base: string | null;
   key_forecast: string | null;
   gpp_over_days: number | null;
-  max_delay: number;
+  /** сдвиг ключевой вехи, календарных дней (минус — опережение) */
+  delay: number;
   tasks_total: number;
   tasks_done: number;
   overdue: number;

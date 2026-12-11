@@ -2,7 +2,7 @@
 from datetime import date
 
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Max
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
@@ -18,7 +18,7 @@ from .models import (
     Template,
     fio,
 )
-from .scheduling import CycleError, Item, Link, WorkCalendar, cascade, load_calendar, schedule
+from .scheduling import CycleError, Item, Link, WorkCalendar, load_calendar, reflow, schedule
 
 
 def log(project, user, action, details="", task=None, reason=""):
@@ -36,16 +36,13 @@ def _d(v):
     return v.strftime("%d.%m.%Y") if v else "—"
 
 
-def _items(tasks, use_base=False):
-    return [
-        Item(
-            t.id, t.duration, i,
-            t.base_start if use_base else t.forecast_start,
-            t.base_finish if use_base else t.forecast_finish,
-            None if use_base else t.actual_finish,
-        )
-        for i, t in enumerate(tasks)
-    ]
+def _items(tasks, cal=None):
+    """Задачи для расчёта: по прогнозу (с фактами) или, если дан cal, по плану (без фактов)."""
+    if cal:
+        return [Item(t.id, cal.count(t.base_start, t.base_finish) if t.base_start and t.base_finish else t.duration,
+                     i, t.base_start, t.base_finish) for i, t in enumerate(tasks)]
+    return [Item(t.id, t.duration, i, t.forecast_start, t.forecast_finish, t.actual_finish, t.actual_start)
+            for i, t in enumerate(tasks)]
 
 
 def _links(project):
@@ -62,6 +59,16 @@ def live_tasks(project):
 # --- Создание -----------------------------------------------------------------
 
 
+def _scheduled(tasks, items, links, start, cal):
+    """schedule() с понятной ошибкой о цикле: какие задачи ждут друг друга по кругу."""
+    try:
+        return schedule(items, links, start, cal)
+    except CycleError as e:
+        names = {t.id: f"{t.code} {t.name}".strip() for t in tasks}
+        chain = " → ".join(names.get(i, str(i)) for i in [*e.ids, *e.ids[:1]])
+        raise ValidationError(f"Связи задач образуют цикл: {chain}. Уберите одну из этих связей.")
+
+
 def template_preview(template: Template, start: date, cal: WorkCalendar | None = None):
     """Расчёт шаблона от даты старта без сохранения (для мастера)."""
     cal = cal or load_calendar()
@@ -71,17 +78,39 @@ def template_preview(template: Template, start: date, cal: WorkCalendar | None =
         Link(l.pred_id, l.succ_id, l.type, l.lag)
         for t in tasks for l in t.pred_links.all()
     ]
-    return tasks, schedule(items, links, start, cal)
+    return tasks, _scheduled(tasks, items, links, start, cal)
+
+
+def suggest_team(template: Template, city, owner) -> list[dict]:
+    """Команда по ролям шаблона: единственный → из управления проекта → меньше открытых задач → владелец."""
+    from django.contrib.auth import get_user_model
+    from django.db.models import Count, Q
+    fns = {}
+    for ph in template.phases.all():
+        for t in ph.tasks.all():
+            if t.function_id:
+                fns.setdefault(t.function_id, [t.function, 0])[1] += 1
+    people = (get_user_model().objects.filter(is_active=True, profile__function_id__in=fns)
+              .select_related("profile").order_by("last_name", "first_name")
+              .annotate(load=Count("tasks", filter=Q(tasks__actual_finish__isnull=True, tasks__is_deleted=False))))
+    team = []
+    for fid, (fn, n) in fns.items():
+        cands = [u for u in people if u.profile.function_id == fid]
+        local = [u for u in cands if u.profile.directorate_id == city.directorate_id] or cands
+        pick = min(local, key=lambda u: u.load) if local else owner
+        team.append({"function": fid, "function_name": fn.name, "tasks": n, "user": pick.id if pick else None,
+                     "candidates": [u.id for u in cands]})
+    return sorted(team, key=lambda r: -r["tasks"])
 
 
 @transaction.atomic
-def create_from_template(*, template, user, start_date, overrides=None, **fields) -> Project:
-    """overrides: {template_task_id: (start, finish)} — правки плана в мастере."""
+def create_from_template(*, template, user, start_date, overrides=None, team=None, **fields) -> Project:
+    """overrides: {template_task_id: (start, finish)} — правки плана в мастере; team: {function_id: user_id}."""
     tasks, dates = template_preview(template, start_date)
     overrides = overrides or {}
     project = Project.objects.create(
         template=template, project_type=template.project_type, start_date=start_date,
-        created_by=user, **fields,
+        created_by=user, rank=(Project.objects.aggregate(m=Max("rank"))["m"] or 0) + 1, **fields,
     )
     phase_map, task_map = {}, {}
     for ph in template.phases.all():
@@ -94,7 +123,7 @@ def create_from_template(*, template, user, start_date, overrides=None, **fields
         task_map[t.id] = Task.objects.create(
             project=project, phase=phase_map[t.phase_id], code=t.code, name=t.name,
             order=t.order, duration=cal.count(s, f), function=t.function,
-            milestone=t.milestone, base_start=s, base_finish=f, forecast_start=s, forecast_finish=f,
+            assignee_id=(team or {}).get(t.function_id), milestone=t.milestone, base_start=s, base_finish=f, forecast_start=s, forecast_finish=f,
         )
     TaskLink.objects.bulk_create([
         TaskLink(pred=task_map[l.pred_id], succ=task_map[l.succ_id], type=l.type, lag=l.lag)
@@ -188,15 +217,27 @@ def set_stage(project, user, stage):
 # --- Задачи -------------------------------------------------------------------
 
 
-def _apply_cascade(project, user, task, dry_run):
-    """Каскад от изменённой задачи. Возвращает влияние на ключевые вехи."""
+def _days(n):
+    return f"{n:+d} дн"
+
+
+def _snap(t, plan=False):
+    """Задача как Item до правки — чтобы потомки сдвинулись на ту же дельту."""
+    if plan:
+        return Item(t.id, t.duration, 0, t.base_start, t.base_finish)
+    return Item(t.id, t.duration, 0, t.forecast_start, t.forecast_finish, t.actual_finish, t.actual_start)
+
+
+def _apply_cascade(project, user, task, dry_run, before=None):
+    """Пересчёт прогноза следующих задач от изменённой — в обе стороны. Возвращает влияние на вехи."""
     tasks = live_tasks(project)
     by_id = {t.id: t for t in tasks}
-    changed = cascade(_items(tasks), _links(project), load_calendar(), roots={task.id})
+    changed = reflow(_items(tasks), _links(project), load_calendar(), roots={task.id},
+                     before={task.id: before} if before else None)
     impact = []
     for tid, (s, f) in changed.items():
         t = by_id[tid]
-        if t.milestone_id:
+        if t.milestone_id and f != t.forecast_finish:
             impact.append({
                 "task": t.id, "name": f"{t.milestone.code} {t.milestone.name}",
                 "from": t.forecast_finish, "to": f, "days": (f - t.forecast_finish).days,
@@ -205,11 +246,24 @@ def _apply_cascade(project, user, task, dry_run):
             t.forecast_start, t.forecast_finish = s, f
     if not dry_run and changed:
         Task.objects.bulk_update([by_id[i] for i in changed], ["forecast_start", "forecast_finish"])
-        log(project, user, "Каскадный сдвиг", f"Сдвинуто задач: {len(changed)}", task=task)
+        log(project, user, "Пересчёт прогноза", f"Изменено задач: {len(changed)}", task=task)
         if impact:
-            txt = "; ".join(f"{i['name']} +{i['days']} дн" for i in impact)
-            notify(project.owner, f"«{project.name}»: сдвиг «{task.name}» переносит {txt}", project, task, actor=user)
+            txt = "; ".join(f"{i['name']} {_days(i['days'])}" for i in impact)
+            notify(project.owner, f"«{project.name}»: изменение «{task.name}» переносит {txt}", project, task, actor=user)
     return {"shifted": len(changed), "milestones": impact}
+
+
+def _reflow_plan(project, task, before=None):
+    """Ручная правка плана: план следующих задач сдвигается на ту же дельту. Возвращает их число."""
+    cal = load_calendar()
+    tasks = live_tasks(project)
+    by_id = {t.id: t for t in tasks}
+    changed = reflow(_items(tasks, cal), _links(project), cal, roots={task.id},
+                     before={task.id: before} if before else None)
+    for tid, (s, f) in changed.items():
+        by_id[tid].base_start, by_id[tid].base_finish = s, f
+    Task.objects.bulk_update([by_id[i] for i in changed], ["base_start", "base_finish"])
+    return len(changed)
 
 
 @transaction.atomic
@@ -223,10 +277,12 @@ def complete(task, user, on: date | None = None):
         raise ValidationError("Дата факта не может быть в будущем.")
     if on < today and not perm.can_backdate(user, project):
         raise PermissionDenied("Факт задним числом ваша роль ставить не может.")
-    task.actual_finish, task.in_progress = on, False
+    before = _snap(task)
+    task.actual_finish, task.in_progress, task.forecast_finish = on, False, on
+    task.forecast_start = min(task.forecast_start or on, on)
     # actual_start не трогаем: он есть только у начатых задач — по нему «Вернуть» восстанавливает статус
     task.completed_by, task.completed_at = user, timezone.now()
-    task.save(update_fields=["actual_finish", "in_progress", "completed_by", "completed_at"])
+    task.save(update_fields=["actual_finish", "in_progress", "completed_by", "completed_at", "forecast_start", "forecast_finish"])
     log(project, user, "Задача выполнена", f"факт {_d(on)}", task=task)
     if task.milestone_id:
         notify(project.owner, f"«{project.name}»: веха {task.milestone.code} «{task.milestone.name}» закрыта", project, task, actor=user)
@@ -234,19 +290,30 @@ def complete(task, user, on: date | None = None):
             project.stage = Project.Stage.CONSTRUCTION
             project.save(update_fields=["stage"])
             log(project, user, "Стадия: Строительство", "автоматически по КТ8")
-    return _apply_cascade(project, user, task, dry_run=False)
+    return _apply_cascade(project, user, task, dry_run=False, before=before)
 
 
-def start(task, user):
-    """Взять задачу в работу: факт начала = сегодня."""
+@transaction.atomic
+def start(task, user, on: date | None = None):
+    """Взять задачу в работу: факт начала = on (по умолчанию сегодня), прогноз считается от него."""
     if not perm.can_work_task(user, task):
         raise PermissionDenied("Брать в работу можно только свои задачи.")
     if task.done or task.project.status == Project.Status.DRAFT:
         raise ValidationError("Задачу нельзя взять в работу.")
+    if on and on > timezone.localdate():
+        raise ValidationError("Дата начала не может быть в будущем.")
+    cal = load_calendar()
+    before = _snap(task)
     task.in_progress = True
-    task.actual_start = task.actual_start or timezone.localdate()
-    task.save(update_fields=["in_progress", "actual_start"])
-    log(task.project, user, "Задача в работе", f"начата {_d(task.actual_start)}", task=task)
+    task.actual_start = on or task.actual_start or timezone.localdate()
+    # прогноз: с фактического начала на ту же длину, что сейчас в прогнозе
+    dur = cal.count(task.forecast_start, task.forecast_finish) if task.forecast_start and task.forecast_finish else task.duration
+    task.forecast_start = cal.next_working(task.actual_start)
+    task.forecast_finish = cal.finish(task.forecast_start, dur)
+    task.save(update_fields=["in_progress", "actual_start", "forecast_start", "forecast_finish"])
+    log(task.project, user, "Задача в работе",
+        f"начата {_d(task.actual_start)}, прогноз до {_d(task.forecast_finish)}", task=task)
+    return _apply_cascade(task.project, user, task, dry_run=False, before=before)
 
 
 def stop(task, user):
@@ -262,18 +329,48 @@ def stop(task, user):
 def reopen(task, user):
     if not perm.can_reopen(user, task):
         raise PermissionDenied("Вернуть задачу может отметивший её в тот же день, позже — владелец проекта или директор.")
+    before = _snap(task)
     # возвращается туда, где была: начатая — «В работе», иначе — в план
     task.actual_finish, task.in_progress = None, bool(task.actual_start and task.actual_start <= timezone.localdate())
     task.completed_by = task.completed_at = None
     task.save(update_fields=["actual_finish", "in_progress", "completed_by", "completed_at"])
     log(task.project, user, "Отметка о выполнении снята", task=task)
+    return _apply_cascade(task.project, user, task, dry_run=False, before=before)
+
+
+@transaction.atomic
+def set_fact(task, user, *, fact_start=None, fact_finish=None):
+    """Правка факта прямо в таблице. Невыполненной задаче факт начала = «взять в работу»,
+    факт окончания = «выполнена»; у выполненной даты правятся по праву «задним числом»."""
+    today = timezone.localdate()
+    if any(d and d > today for d in (fact_start, fact_finish)):
+        raise ValidationError("Факт не может быть в будущем.")
+    if not task.done:
+        impact = fact_start and start(task, user, fact_start)
+        return complete(task, user, fact_finish) if fact_finish else impact
+    if not perm.can_backdate(user, task.project):
+        raise PermissionDenied("Факт выполненной задачи меняет владелец проекта или директор.")
+    before = _snap(task)
+    task.actual_start = fact_start or task.actual_start
+    task.actual_finish = task.forecast_finish = fact_finish or task.actual_finish
+    if task.actual_start and task.actual_start > task.actual_finish:
+        raise ValidationError("Начало позже окончания.")
+    task.save(update_fields=["actual_start", "actual_finish", "forecast_finish"])
+    log(task.project, user, "Факт изменён", f"{_d(task.actual_start)}–{_d(task.actual_finish)}", task=task)
+    return _apply_cascade(task.project, user, task, dry_run=False, before=before)
 
 
 def _new_dates(task, start, finish, shift):
     cal = load_calendar()
+    if task.forecast_start and task.forecast_finish:  # длина как в таблице, duration могла устареть
+        task.duration = cal.count(task.forecast_start, task.forecast_finish)
     if shift is not None:
         start = cal.add(task.forecast_start, int(shift))
         finish = cal.finish(start, task.duration)
+    if start and not finish:  # сдвинули начало — задача едет целиком
+        finish = cal.finish(start, task.duration)
+    if finish and not start and task.forecast_start and finish < task.forecast_start:
+        start = cal.start_for(finish, task.duration)  # срок раньше начала — переносим задачу целиком
     start = start or task.forecast_start
     finish = finish or task.forecast_finish
     if start and finish and finish < start:
@@ -293,10 +390,11 @@ def set_forecast(task, user, *, start=None, finish=None, shift=None, reason="", 
     if later and not reason.strip() and not dry_run:
         raise ValidationError({"reason": "Укажите причину переноса срока."})
     old = (task.forecast_start, task.forecast_finish)
+    before = _snap(task)
     sid = transaction.savepoint()
     task.forecast_start, task.forecast_finish, task.duration = start, finish, duration
     task.save(update_fields=["forecast_start", "forecast_finish", "duration"])
-    impact = _apply_cascade(project, user, task, dry_run=dry_run)
+    impact = _apply_cascade(project, user, task, dry_run=dry_run, before=before)
     if dry_run:
         transaction.savepoint_rollback(sid)
         return impact
@@ -315,20 +413,30 @@ def set_baseline(task, user, *, start=None, finish=None, reason=""):
         raise ValidationError({"reason": "Укажите причину изменения плана."})
     cal = load_calendar()
     old = (task.base_start, task.base_finish)
+    before_plan, before = _snap(task, plan=True), _snap(task)
+    base_len = cal.count(task.base_start, task.base_finish) if task.base_start and task.base_finish else task.duration
+    if start and not finish:  # сдвинули начало — задача едет целиком
+        finish = cal.finish(start, base_len)
+    if finish and not start and task.base_start and finish < task.base_start:  # срок раньше начала — переносим задачу целиком
+        start = cal.start_for(finish, base_len)
     task.base_start = start or task.base_start
     task.base_finish = finish or task.base_finish
     if task.base_finish < task.base_start:
         raise ValidationError("Окончание раньше начала.")
     fields = ["base_start", "base_finish"]
-    if draft:  # в черновике план и прогноз совпадают
+    if not task.actual_start and not task.done:  # пока фактов нет, прогноз идёт за планом
         task.forecast_start, task.forecast_finish = task.base_start, task.base_finish
         task.duration = cal.count(task.base_start, task.base_finish)
         fields += ["forecast_start", "forecast_finish", "duration"]
     task.save(update_fields=fields)
-    log(project, user, "План изменён", f"{_d(old[0])}–{_d(old[1])} → {_d(task.base_start)}–{_d(task.base_finish)}", task, reason)
+    moved = _reflow_plan(project, task, before_plan)
+    log(project, user, "План изменён", f"{_d(old[0])}–{_d(old[1])} → {_d(task.base_start)}–{_d(task.base_finish)}"
+        + (f"; план следующих задач пересчитан: {moved}" if moved else ""), task, reason)
+    impact = _apply_cascade(project, user, task, dry_run=False, before=before)
     if not draft:
         _new_baseline(project, user, reason)
         notify(project.owner, f"«{project.name}»: изменён план задачи «{task.name}»", project, task, actor=user)
+    return impact
 
 
 def set_assignee(task, user, assignee):
@@ -348,8 +456,14 @@ def add_task(project, user, *, phase, name, duration, after=None, code="", funct
     cal = load_calendar()
     start = cal.add(after.forecast_finish, 1) if after else cal.next_working(project.start_date)
     finish = cal.finish(start, duration)
-    order = (after.order + 1) if after else 0
-    project.tasks.filter(phase=phase, order__gte=order).update(order=F("order") + 1)
+    if after and after.phase_id == phase.id:
+        order = after.order + 1
+        project.tasks.filter(phase=phase, order__gte=order).update(order=F("order") + 1)
+    elif after:  # предшественник из другой фазы — в конец своей фазы
+        order = (project.tasks.filter(phase=phase).aggregate(m=Max("order"))["m"] or 0) + 1
+    else:
+        order = 0
+        project.tasks.filter(phase=phase).update(order=F("order") + 1)
     task = Task.objects.create(
         project=project, phase=phase, name=name, code=code, duration=duration, order=order,
         function=function, base_start=start, base_finish=finish,
@@ -380,8 +494,6 @@ def restore_task(task, user):
 
 
 def check_links(project):
-    try:
-        schedule(_items(live_tasks(project)), _links(project), project.start_date, WorkCalendar())
-    except CycleError as e:
-        raise ValidationError(str(e))
+    tasks = live_tasks(project)
+    _scheduled(tasks, _items(tasks), _links(project), project.start_date, WorkCalendar())
 
