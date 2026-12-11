@@ -492,7 +492,9 @@ def set_assignee(task, user, assignee):
 
 
 @transaction.atomic
-def add_task(project, user, *, phase, name, duration, after=None, code="", function=None):
+@transaction.atomic
+def add_task(project, user, *, phase, name, duration, after=None, then=None, code="", function=None):
+    """after — после какой задачи, then — какая идёт следом (вставка в цепочку, как в MS Project)."""
     if not perm.can_work(user, project):
         raise PermissionDenied("Недостаточно прав.")
     cal = load_calendar()
@@ -512,7 +514,16 @@ def add_task(project, user, *, phase, name, duration, after=None, code="", funct
     )
     if after:
         TaskLink.objects.create(pred=after, succ=task)
+    if then:
+        if then.id == getattr(after, "id", None):
+            raise ValidationError("Следующая задача не может совпадать с предыдущей.")
+        if after:  # была прямая связь «предыдущая → следующая» — новая встаёт между ними
+            TaskLink.objects.filter(pred=after, succ=then).delete()
+        TaskLink.objects.create(pred=task, succ=then)
+        check_links(project)  # цикл — понятная ошибка и откат
     log(project, user, "Добавлена задача", name, task=task)
+    if then:  # следующие задачи сдвигаются по прогнозу; план (утверждённый) не трогаем
+        _apply_cascade(project, user, task, dry_run=False)
     return task
 
 

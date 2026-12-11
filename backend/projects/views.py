@@ -634,12 +634,13 @@ class TaskViewSet(mixins.RetrieveModelMixin, mixins.UpdateModelMixin, viewsets.G
         project = get_object_or_404(Project, pk=d.get("project"))
         phase = get_object_or_404(ProjectPhase, pk=d.get("phase"), project=project)
         after = get_object_or_404(Task, pk=d["after"], project=project) if d.get("after") else None
+        then = get_object_or_404(Task, pk=d["then"], project=project) if d.get("then") else None
         name = (d.get("name") or "").strip()
         if not name:
             raise ValidationError({"name": "Укажите название задачи."})
         fn = get_object_or_404(Function, pk=d["function"]) if d.get("function") else None
         t = services.add_task(project, request.user, phase=phase, name=name,
-                              duration=max(1, int(d.get("duration") or 5)), after=after,
+                              duration=max(1, int(d.get("duration") or 5)), after=after, then=then,
                               code=d.get("code", ""), function=fn)
         return Response(TaskSerializer(t).data, status=201)
 

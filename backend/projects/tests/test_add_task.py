@@ -63,3 +63,18 @@ class ClearFactTests(AddTaskTests):
         self.a.refresh_from_db()
         self.assertEqual((self.a.actual_start, self.a.in_progress), (None, False))
         self.assertEqual((self.a.forecast_start, self.a.forecast_finish), (date(2026, 12, 7), date(2026, 12, 11)))
+
+
+class InsertBetweenTests(AddTaskTests):
+    def test_new_task_goes_between_and_pushes_next(self):
+        from projects.models import TaskLink
+        x = Task.objects.create(project=self.p, phase=self.f1, name="X", order=1, duration=2,
+                                forecast_start=date(2026, 12, 21), forecast_finish=date(2026, 12, 22))
+        TaskLink.objects.create(pred=self.a, succ=x)
+        n = services.add_task(self.p, self.owner, phase=self.f1, name="N", duration=3, after=self.a, then=x)
+        self.assertFalse(TaskLink.objects.filter(pred=self.a, succ=x).exists())
+        self.assertTrue(TaskLink.objects.filter(pred=n, succ=x).exists())
+        x.refresh_from_db()
+        self.assertEqual(x.forecast_start, date(2026, 12, 24))  # после N (21–23.12)
+        names = list(self.p.tasks.filter(phase=self.f1).order_by("order", "id").values_list("name", flat=True))
+        self.assertEqual(names, ["A", "N", "X"])
