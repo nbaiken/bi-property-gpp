@@ -589,6 +589,13 @@ class TaskViewSet(mixins.RetrieveModelMixin, mixins.UpdateModelMixin, viewsets.G
         return Response({"task": self._ok(t), "impact": impact})
 
     @action(detail=True, methods=["post"])
+    def clear_fact(self, request, pk=None):
+        """{field: start|finish} — стереть факт (только администратор)."""
+        t = self.get_object()
+        impact = services.clear_fact(t, request.user, request.data.get("field"))
+        return Response({"task": self._ok(t), "impact": impact})
+
+    @action(detail=True, methods=["post"])
     def fact(self, request, pk=None):
         """{start?, finish?} — факт начала/окончания из ячейки таблицы."""
         t = self.get_object()

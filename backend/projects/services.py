@@ -353,6 +353,29 @@ def reopen(task, user):
 
 
 @transaction.atomic
+def clear_fact(task, user, field):
+    """Админ стирает ошибочно забитый факт (начало или окончание); прогноз встаёт обратно и пересчитывается."""
+    if not (user.is_superuser or user.is_staff):
+        raise PermissionDenied("Стирать факт может только администратор.")
+    if field not in ("start", "finish"):
+        raise ValidationError("Укажите, какой факт стереть: start или finish.")
+    before, cal, was = _snap(task), load_calendar(), _d(getattr(task, f"actual_{field}"))
+    if field == "finish":
+        task.actual_finish = task.completed_by = task.completed_at = None
+    else:
+        task.actual_start = None
+    task.in_progress = bool(not task.actual_finish and task.actual_start and task.actual_start <= timezone.localdate())
+    if not task.actual_start and not task.actual_finish and task.base_start:  # фактов нет — прогноз снова за планом
+        task.forecast_start = task.base_start
+    if not task.actual_finish:
+        task.forecast_finish = cal.finish(task.forecast_start, task.duration)
+    task.save(update_fields=["actual_start", "actual_finish", "completed_by", "completed_at", "in_progress",
+                             "forecast_start", "forecast_finish"])
+    log(task.project, user, "Факт стёрт", f"{'начало' if field == 'start' else 'окончание'} {was}", task=task)
+    return _apply_cascade(task.project, user, task, dry_run=False, before=before)
+
+
+@transaction.atomic
 def set_fact(task, user, *, fact_start=None, fact_finish=None):
     """Правка факта прямо в таблице. Невыполненной задаче факт начала = «взять в работу»,
     факт окончания = «выполнена»; у выполненной даты правятся по праву «задним числом»."""

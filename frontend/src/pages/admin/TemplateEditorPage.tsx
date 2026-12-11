@@ -72,6 +72,10 @@ export default function TemplateEditorPage() {
     api.get<Named[]>("/functions/").then(setFns).catch(() => {});
     api.get<Milestone[]>("/milestones/").then(setMs).catch(() => {});
   }, [load]);
+  useEffect(() => {  // Гант строится сразу при открытии шаблона
+    if (t?.id && start) api.post<typeof plan>(`/templates/${t.id}/preview/`, { start_date: iso(start) })
+      .then((rows) => { setPlan(rows); setEnd(rows.reduce((m, r) => (r.finish > m ? r.finish : m), "")); }).catch(() => {});
+  }, [t?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!t?.phases) return <Loader />;
   const all = t.phases.flatMap((p) => p.tasks);
   const byId = new Map(all.map((x) => [x.id, x]));

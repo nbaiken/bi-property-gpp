@@ -42,3 +42,24 @@ class AddTaskTests(TestCase):
         self.assertEqual(names, ["A", "N", "X"])
         x.refresh_from_db()
         self.assertEqual(x.order, 2)
+
+
+class ClearFactTests(AddTaskTests):
+    """Админ стирает ошибочный факт: задача возвращается, прогноз снова за планом."""
+
+    def test_admin_clears_fact_others_cannot(self):
+        from rest_framework.exceptions import PermissionDenied
+        self.a.actual_start, self.a.actual_finish = date(2026, 12, 7), date(2026, 12, 9)
+        self.a.save()
+        with self.assertRaises(PermissionDenied):
+            services.clear_fact(self.a, self.owner, "finish")
+        admin = mk("adm@x", Role.DEV_HEAD)
+        admin.is_staff = True
+        admin.save()
+        services.clear_fact(self.a, admin, "finish")
+        self.a.refresh_from_db()
+        self.assertEqual((self.a.actual_finish, self.a.done), (None, False))
+        services.clear_fact(self.a, admin, "start")
+        self.a.refresh_from_db()
+        self.assertEqual((self.a.actual_start, self.a.in_progress), (None, False))
+        self.assertEqual((self.a.forecast_start, self.a.forecast_finish), (date(2026, 12, 7), date(2026, 12, 11)))

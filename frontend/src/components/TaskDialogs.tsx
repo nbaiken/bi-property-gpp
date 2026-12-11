@@ -16,6 +16,7 @@ import {
 import { DateInput, DatePicker } from "@mantine/dates";
 import { modals } from "@mantine/modals";
 import { api } from "../api";
+import { useAuth } from "../auth/AuthContext";
 import { fmtDate, iso } from "../lib";
 import type { Impact, Phase, Task } from "../types";
 import { notifyError, notifyOk } from "./common";
@@ -60,6 +61,7 @@ export function DateCell({ task, kind, field, editable, withReason, onDone }: {
   const [date, setDate] = useState<string | null>(value);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const { user } = useAuth();
   const shown = value ? fmtDate(value) : kind === "fact" ? <Text span size="xs" c="dimmed">не указано</Text> : "—";
   if (!editable) return <>{shown}</>;
   const save = async () => {
@@ -75,6 +77,21 @@ export function DateCell({ task, kind, field, editable, withReason, onDone }: {
       setBusy(false);
     }
   };
+  const clear = () => modals.openConfirmModal({
+    title: `Стереть факт ${field === "start" ? "начала" : "окончания"} (${fmtDate(value)})?`,
+    children: <Text size="sm">Задача вернётся в прежний статус, прогноз пересчитается. Запись останется в истории.</Text>,
+    labels: { confirm: "Стереть", cancel: "Отмена" }, confirmProps: { color: "red" },
+    onConfirm: async () => {
+      try {
+        const r = await api.post<{ impact: Impact | null }>(`/tasks/${task.id}/clear_fact/`, { field });
+        notifyImpact(r.impact ?? undefined);
+        setOpened(false);
+        onDone();
+      } catch (e) {
+        notifyError(e);
+      }
+    },
+  });
   return (
     <Popover opened={opened} onChange={setOpened} withinPortal trapFocus position="bottom" shadow="md">
       <Popover.Target>
@@ -86,6 +103,9 @@ export function DateCell({ task, kind, field, editable, withReason, onDone }: {
           <DatePicker value={date} onChange={setDate} defaultDate={value ?? undefined} maxDate={kind === "fact" ? new Date() : undefined} />
           {withReason && <Textarea size="xs" placeholder="Причина изменения" value={reason} onChange={(e) => setReason(e.currentTarget.value)} />}
           <Group justify="flex-end" gap="xs">
+            {kind === "fact" && value && user?.is_staff && (
+              <Button size="xs" variant="subtle" color="red" mr="auto" onClick={clear}>Стереть</Button>
+            )}
             <Button size="xs" variant="default" onClick={() => setOpened(false)}>Отмена</Button>
             <Button size="xs" loading={busy} disabled={!date || date === value} onClick={save}>Сохранить</Button>
           </Group>
