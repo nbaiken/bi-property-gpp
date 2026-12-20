@@ -68,7 +68,8 @@ class Command(BaseCommand):
                 name=tname, defaults={"key_milestone": Milestone.objects.get(code=kt)})
             if created:
                 for i, (block, label, kind) in enumerate(PASSPORT):
-                    PassportField.objects.create(project_type=t, block=block, label=label, kind=kind, order=i)
+                    f, _ = PassportField.objects.get_or_create(block=block, label=label, defaults={"kind": kind, "order": i})
+                    t.passport_fields.add(f)
 
         from projects.models import AccessRole
         from projects.rbac import create_default_roles, sync_position_roles

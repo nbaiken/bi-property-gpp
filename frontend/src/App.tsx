@@ -116,7 +116,7 @@ export default function App() {
             {hasPerm(user, "catalog_edit") && (
               <>
                 {link("/admin/templates", "Шаблоны", "templates")}
-                {link("/admin/types", "Типы проектов и паспорт", "types")}
+                {link("/admin/types", "Типы проектов", "types")}
                 {link("/admin/dictionaries", "Справочники", "dictionaries")}
                 {link("/admin/calendar", "Производственный календарь", "calendar")}
               </>

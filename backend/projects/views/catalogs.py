@@ -1,6 +1,7 @@
 """Справочники: функции, управления, города, вехи, типы, поля паспорта, календарь, люди."""
 
 from django.contrib.auth import get_user_model
+from django.db.models import Count, Q
 from rest_framework import viewsets
 from rest_framework.decorators import api_view
 from rest_framework.exceptions import ValidationError
@@ -55,12 +56,23 @@ class MilestoneViewSet(_Catalog):
 
 
 class ProjectTypeViewSet(_Catalog):
-    queryset = ProjectType.objects.prefetch_related("passport_fields")
+    queryset = ProjectType.objects.prefetch_related("passport_fields").annotate(
+        template_count=Count("templates", distinct=True),
+        ready_templates=Count("templates", filter=Q(templates__is_active=True, templates__version=2), distinct=True),
+        project_count=Count("project", distinct=True),
+    ).order_by("name")  # annotate с GROUP BY теряет Meta.ordering
     serializer_class = ProjectTypeSerializer
+
+    def destroy(self, request, *args, **kwargs):
+        if self.get_object().project_set.exists():
+            return Response({"detail": "По этому типу есть проекты — удалить нельзя."}, status=400)
+        return super().destroy(request, *args, **kwargs)
 
 
 class PassportFieldViewSet(_Catalog):
-    queryset = PassportField.objects.all()
+    """Общий список полей паспорта; у какого типа какие поля — ProjectType.passport_fields."""
+
+    queryset = PassportField.objects.prefetch_related("project_types")
     serializer_class = PassportFieldSerializer
 
 
