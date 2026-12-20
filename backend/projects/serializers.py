@@ -91,15 +91,34 @@ class MilestoneSerializer(serializers.ModelSerializer):
 class PassportFieldSerializer(serializers.ModelSerializer):
     class Meta:
         model = PassportField
-        fields = ["id", "project_type", "block", "label", "kind", "required", "order"]
+        fields = ["id", "block", "label", "kind", "required", "order", "project_types"]
+        read_only_fields = ["project_types"]
 
 
 class ProjectTypeSerializer(serializers.ModelSerializer):
-    passport_fields = PassportFieldSerializer(many=True, read_only=True)
+    passport_fields = serializers.PrimaryKeyRelatedField(
+        many=True, required=False, queryset=PassportField.objects.all())
+    template_count = serializers.IntegerField(read_only=True, default=0)
+    ready_templates = serializers.IntegerField(read_only=True, default=0)
+    project_count = serializers.IntegerField(read_only=True, default=0)
 
     class Meta:
         model = ProjectType
-        fields = ["id", "name", "description", "key_milestone", "passport_fields"]
+        fields = ["id", "name", "description", "key_milestone", "passport_fields",
+                  "template_count", "ready_templates", "project_count"]
+
+    def create(self, data):
+        fields = data.pop("passport_fields", None)
+        t = ProjectType.objects.create(**data)
+        if fields is None:
+            # новый тип получает поля, которые есть у всех существующих типов
+            others = ProjectType.objects.exclude(id=t.id)
+            qs = PassportField.objects.all()
+            for o in others:
+                qs = qs.filter(project_types=o)
+            fields = list(qs)
+        t.passport_fields.set(fields)
+        return t
 
 
 class CalendarDaySerializer(serializers.ModelSerializer):

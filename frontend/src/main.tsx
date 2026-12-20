@@ -31,6 +31,7 @@ import ProjectPage from "./pages/ProjectPage";
 import NotificationsPage from "./pages/NotificationsPage";
 import TiersPage from "./pages/TiersPage";
 import TypesPage from "./pages/admin/TypesPage";
+import TypeEditorPage from "./pages/admin/TypeEditorPage";
 import TemplatesPage from "./pages/admin/TemplatesPage";
 import TemplateEditorPage from "./pages/admin/TemplateEditorPage";
 import DictionariesPage from "./pages/admin/DictionariesPage";
@@ -65,6 +66,7 @@ createRoot(document.getElementById("root")!).render(
                     <Route element={<RequireAdmin />}>
                       <Route path="admin/users" element={<UsersPage />} />
                       <Route path="admin/types" element={<TypesPage />} />
+                      <Route path="admin/types/:id" element={<TypeEditorPage />} />
                       <Route path="admin/templates" element={<TemplatesPage />} />
                       <Route path="admin/templates/:id" element={<TemplateEditorPage />} />
                       <Route path="admin/dictionaries" element={<DictionariesPage />} />

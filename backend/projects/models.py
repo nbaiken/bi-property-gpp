@@ -124,11 +124,17 @@ class Milestone(models.Model):
 
 
 class ProjectType(models.Model):
+    """Тип проекта: ключевая веха для срока ГПП, набор полей паспорта и свои шаблоны."""
+
     name = models.CharField("Название", max_length=120, unique=True)
     description = models.CharField(max_length=255, blank=True)
     key_milestone = models.ForeignKey(
         Milestone, null=True, blank=True, on_delete=models.SET_NULL,
         help_text="Веха, с которой сравнивается срок ГПП.",
+    )
+    passport_fields = models.ManyToManyField(
+        "PassportField", blank=True, related_name="project_types",
+        help_text="Какие поля из общего списка есть в паспорте проектов этого типа.",
     )
 
     class Meta:
@@ -139,7 +145,7 @@ class ProjectType(models.Model):
 
 
 class PassportField(models.Model):
-    """Поле карточки проекта. Без типа — общее для всех типов; с типом — только для него."""
+    """Поле паспорта из общего списка. Какие поля у какого типа — ProjectType.passport_fields."""
 
     class Kind(models.TextChoices):
         TEXT = "text", "Текст"
@@ -148,10 +154,6 @@ class PassportField(models.Model):
         AREA = "area", "Площадь, м²"
         DATE = "date", "Дата"
 
-    project_type = models.ForeignKey(
-        ProjectType, null=True, blank=True, on_delete=models.CASCADE, related_name="passport_fields",
-        help_text="Пусто — поле есть у всех типов проектов.",
-    )
     block = models.CharField("Блок", max_length=80, default="Паспорт")
     label = models.CharField("Поле", max_length=120)
     kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.TEXT)
@@ -160,11 +162,6 @@ class PassportField(models.Model):
 
     class Meta:
         ordering = ["order", "id"]
-
-    @classmethod
-    def for_type(cls, project_type_id):
-        """Общие поля + поля этого типа, в порядке «Порядок»."""
-        return cls.objects.filter(models.Q(project_type__isnull=True) | models.Q(project_type_id=project_type_id))
 
 
 class CalendarDay(models.Model):

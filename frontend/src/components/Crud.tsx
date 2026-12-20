@@ -10,7 +10,6 @@ export interface Field {
   type?: "text" | "number" | "select" | "bool";
   options?: { value: string; label: string }[];
   width?: number;
-  placeholder?: string;
 }
 
 type Row = Record<string, unknown> & { id: number };
@@ -39,7 +38,7 @@ export function Crud({ title, path, fields, newDefaults = {}, hint }: {
   };
   const input = (f: Field, value: unknown, onChange: (v: unknown) => void, commit?: (v: unknown) => void) => {
     if (f.type === "bool") return <Switch checked={Boolean(value)} onChange={(e) => { onChange(e.currentTarget.checked); commit?.(e.currentTarget.checked); }} />;
-    if (f.type === "select") return <Select size="xs" w={f.width} data={f.options ?? []} value={value == null ? null : String(value)} placeholder={f.placeholder}
+    if (f.type === "select") return <Select size="xs" w={f.width} data={f.options ?? []} value={value == null ? null : String(value)}
       onChange={(v) => { const n = v == null ? null : isNaN(Number(v)) ? v : Number(v); onChange(n); commit?.(n); }} clearable />;
     if (f.type === "number") return <NumberInput size="xs" w={f.width ?? 90} value={(value as number) ?? ""} onChange={onChange} onBlur={() => commit?.(value)} />;
     return <TextInput size="xs" w={f.width} value={(value as string) ?? ""} onChange={(e) => onChange(e.currentTarget.value)} onBlur={(e) => commit?.(e.currentTarget.value)} />;

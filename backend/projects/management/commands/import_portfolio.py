@@ -135,7 +135,7 @@ class Command(BaseCommand):
             gpp_deadline=d(pr["gpp_deadline"]), area_m2=pr["area_m2"], volume_bn=pr["volume_bn_kzt"],
             imported=True, approved_at=timezone.now(),
         )
-        # паспорт: поля по меткам (общие или типа), недостающие поля создаются у типа
+        # паспорт: поля по меткам; недостающие берутся из общего списка или создаются и включаются у типа
         passport, plan = {}, ""
         for x in pr.get("passport") or []:
             if x["block"] == "Action Plan":
@@ -143,8 +143,10 @@ class Command(BaseCommand):
                 continue
             if x["label"] == "Фото":
                 continue
-            f = PassportField.for_type(ptype.id).filter(label=x["label"]).first() or PassportField.objects.create(
-                project_type=ptype, label=x["label"], block=x["block"], order=50)
+            f = (ptype.passport_fields.filter(label=x["label"]).first()
+                 or PassportField.objects.filter(block=x["block"], label=x["label"]).first()
+                 or PassportField.objects.create(block=x["block"], label=x["label"], order=50))
+            ptype.passport_fields.add(f)
             passport[str(f.id)] = x["value"] + (f" ({x['note']})" if x.get("note") else "")
         p.passport, p.action_plan = passport, plan
         photo = FIX / "photos" / f"{pr['id']}.jpg"

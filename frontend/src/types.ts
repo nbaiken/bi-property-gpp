@@ -29,18 +29,21 @@ export interface Milestone {
 
 export interface PassportField {
   id: number;
-  project_type: number | null; // null — общее поле для всех типов
   block: string;
   label: string;
   kind: "text" | "number" | "money" | "area" | "date";
   required: boolean;
   order: number;
+  project_types: number[]; // у каких типов поле включено
 }
 
 export interface ProjectType extends Named {
   description: string;
   key_milestone: number | null;
-  passport_fields: PassportField[];
+  passport_fields: number[]; // id полей из общего списка
+  template_count: number;
+  ready_templates: number; // действующие шаблоны ver. 2 — по ним можно создать проект
+  project_count: number;
 }
 
 export interface Link {
