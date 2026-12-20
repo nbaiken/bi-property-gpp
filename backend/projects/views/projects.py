@@ -19,6 +19,7 @@ from ..models import (
     Attachment,
     City,
     Comment,
+    PassportField,
     Project,
     Task,
 )
@@ -72,7 +73,7 @@ def _project_detail(project, user):
         "approved_at": project.approved_at,
         "template": project.template_id,
         "stage_manual": project.stage_manual,
-        "passport_fields": PassportFieldSerializer(project.project_type.passport_fields.all(), many=True).data,
+        "passport_fields": PassportFieldSerializer(PassportField.for_type(project.project_type_id), many=True).data,
         "phases": PhaseSerializer(project.phases.all(), many=True).data,
         "tasks": TaskSerializer(tasks, many=True).data,
         "roadmap": summary.roadmap(project, live),

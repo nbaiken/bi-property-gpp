@@ -64,11 +64,11 @@ class Command(BaseCommand):
         for i, name in enumerate(FUNCTIONS):
             Function.objects.get_or_create(name=name, defaults={"order": i})
         for tname, kt in TYPES.items():
-            t, created = ProjectType.objects.get_or_create(
+            ProjectType.objects.get_or_create(
                 name=tname, defaults={"key_milestone": Milestone.objects.get(code=kt)})
-            if created:
-                for i, (block, label, kind) in enumerate(PASSPORT):
-                    PassportField.objects.create(project_type=t, block=block, label=label, kind=kind, order=i)
+        if not PassportField.objects.exists():  # общий паспорт для всех типов
+            for i, (block, label, kind) in enumerate(PASSPORT):
+                PassportField.objects.create(project_type=None, block=block, label=label, kind=kind, order=i)
 
         from projects.models import AccessRole
         from projects.rbac import create_default_roles, sync_position_roles

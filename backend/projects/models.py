@@ -139,6 +139,8 @@ class ProjectType(models.Model):
 
 
 class PassportField(models.Model):
+    """Поле карточки проекта. Без типа — общее для всех типов; с типом — только для него."""
+
     class Kind(models.TextChoices):
         TEXT = "text", "Текст"
         NUMBER = "number", "Число"
@@ -147,7 +149,8 @@ class PassportField(models.Model):
         DATE = "date", "Дата"
 
     project_type = models.ForeignKey(
-        ProjectType, on_delete=models.CASCADE, related_name="passport_fields"
+        ProjectType, null=True, blank=True, on_delete=models.CASCADE, related_name="passport_fields",
+        help_text="Пусто — поле есть у всех типов проектов.",
     )
     block = models.CharField("Блок", max_length=80, default="Паспорт")
     label = models.CharField("Поле", max_length=120)
@@ -157,6 +160,11 @@ class PassportField(models.Model):
 
     class Meta:
         ordering = ["order", "id"]
+
+    @classmethod
+    def for_type(cls, project_type_id):
+        """Общие поля + поля этого типа, в порядке «Порядок»."""
+        return cls.objects.filter(models.Q(project_type__isnull=True) | models.Q(project_type_id=project_type_id))
 
 
 class CalendarDay(models.Model):

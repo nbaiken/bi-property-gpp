@@ -120,7 +120,8 @@ export default function NewProjectPage() {
               <Select label="Тип проекта" required data={types.map((t) => ({ value: String(t.id), label: t.name }))}
                 value={f.type} onChange={(v) => setF({ ...f, type: v })} />
               <Select label="Шаблон" required data={tpls.map((t) => ({ value: String(t.id), label: `${t.name}${t.is_draft ? " (черновик)" : ""}` }))}
-                value={f.template} onChange={(v) => setF({ ...f, template: v })} disabled={!f.type} />
+                value={f.template} onChange={(v) => setF({ ...f, template: v })} disabled={!f.type}
+                error={f.type && !tpls.length ? "У этого типа нет шаблона — заведите его в «Шаблоны»" : undefined} />
               <TextInput label="Название" required value={f.name} onChange={(e) => setF({ ...f, name: e.currentTarget.value })} />
               <Select label="Город" required data={cities.map((c) => ({ value: String(c.id), label: `${c.name} · ${c.directorate_name}` }))}
                 value={f.city} onChange={(v) => setF({ ...f, city: v })} />

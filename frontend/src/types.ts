@@ -29,7 +29,7 @@ export interface Milestone {
 
 export interface PassportField {
   id: number;
-  project_type: number;
+  project_type: number | null; // null — общее поле для всех типов
   block: string;
   label: string;
   kind: "text" | "number" | "money" | "area" | "date";
