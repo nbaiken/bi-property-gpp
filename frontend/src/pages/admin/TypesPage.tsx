@@ -40,7 +40,7 @@ export default function TypesPage() {
         <Title order={2}>Типы проектов</Title>
         <Button onClick={() => modals.open({
           title: "Новый тип проекта",
-          children: <NewType ms={ms} onDone={(t) => { modals.closeAll(); navigate(`/admin/types/${t.id}`); }} />,
+          children: <NewType ms={ms} onDone={(t) => { modals.closeAll(); navigate(`/settings/types/${t.id}`); }} />,
         })}>+ Тип проекта</Button>
       </Group>
       <Text size="sm" c="dimmed">
@@ -50,7 +50,7 @@ export default function TypesPage() {
         {types.map((t) => {
           const km = t.key_milestone ? msById.get(t.key_milestone) : undefined;
           return (
-            <Card key={t.id} className="clickable" onClick={() => navigate(`/admin/types/${t.id}`)} withBorder>
+            <Card key={t.id} className="clickable" onClick={() => navigate(`/settings/types/${t.id}`)} withBorder>
               <Group justify="space-between" align="flex-start" wrap="nowrap">
                 <div>
                   <Text fw={700} size="lg">{t.name}</Text>

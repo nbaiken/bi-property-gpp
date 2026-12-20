@@ -105,7 +105,7 @@ export default function App() {
         {link("/my-tasks", "Мои задачи", "tasks")}
         {link("/tiers", "Доска тиров", "tiers")}
         {link("/projects", "Реестр проектов", "projects")}
-        {(user?.is_staff || user?.role === "dev_director") && link("/admin/priority", "Приоритет проектов", "projects")}
+        {(user?.is_staff || user?.role === "dev_director") && link("/settings/priority", "Приоритет проектов", "projects")}
         {(hasPerm(user, "catalog_edit") || hasPerm(user, "users_admin") || hasPerm(user, "audit")) && (
           <>
             {collapsed ? <Divider my="sm" /> : (
@@ -115,20 +115,20 @@ export default function App() {
             )}
             {hasPerm(user, "catalog_edit") && (
               <>
-                {link("/admin/templates", "Шаблоны", "templates")}
-                {link("/admin/types", "Типы проектов", "types")}
-                {link("/admin/dictionaries", "Справочники", "dictionaries")}
-                {link("/admin/calendar", "Производственный календарь", "calendar")}
+                {link("/settings/templates", "Шаблоны", "templates")}
+                {link("/settings/types", "Типы проектов", "types")}
+                {link("/settings/dictionaries", "Справочники", "dictionaries")}
+                {link("/settings/calendar", "Производственный календарь", "calendar")}
               </>
             )}
             {hasPerm(user, "users_admin") && (
               <>
-                {link("/admin/users", "Пользователи", "users")}
-                {link("/admin/roles", "Роли и права", "types")}
-                {link("/admin/tiers", "Тиры: доступ", "tiers")}
+                {link("/settings/users", "Пользователи", "users")}
+                {link("/settings/roles", "Роли и права", "types")}
+                {link("/settings/tiers", "Тиры: доступ", "tiers")}
               </>
             )}
-            {hasPerm(user, "audit") && link("/admin/audit", "Журнал действий", "audit")}
+            {hasPerm(user, "audit") && link("/settings/audit", "Журнал действий", "audit")}
           </>
         )}
         <Tooltip label={collapsed ? "Развернуть меню" : "Свернуть меню"} position="right" withArrow>
