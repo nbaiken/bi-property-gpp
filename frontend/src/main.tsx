@@ -61,18 +61,18 @@ createRoot(document.getElementById("root")!).render(
                     <Route path="projects/:id" element={<ProjectPage />} />
                     <Route path="notifications" element={<NotificationsPage />} />
                     <Route path="tiers" element={<TiersPage />} />
-                    <Route path="admin/audit" element={<AuditPage />} />
-                    <Route path="admin/priority" element={<PriorityPage />} />
+                    <Route path="settings/audit" element={<AuditPage />} />
+                    <Route path="settings/priority" element={<PriorityPage />} />
                     <Route element={<RequireAdmin />}>
-                      <Route path="admin/users" element={<UsersPage />} />
-                      <Route path="admin/types" element={<TypesPage />} />
-                      <Route path="admin/types/:id" element={<TypeEditorPage />} />
-                      <Route path="admin/templates" element={<TemplatesPage />} />
-                      <Route path="admin/templates/:id" element={<TemplateEditorPage />} />
-                      <Route path="admin/dictionaries" element={<DictionariesPage />} />
-                      <Route path="admin/calendar" element={<CalendarPage />} />
-                      <Route path="admin/tiers" element={<TierAccessPage />} />
-                      <Route path="admin/roles" element={<RolesPage />} />
+                      <Route path="settings/users" element={<UsersPage />} />
+                      <Route path="settings/types" element={<TypesPage />} />
+                      <Route path="settings/types/:id" element={<TypeEditorPage />} />
+                      <Route path="settings/templates" element={<TemplatesPage />} />
+                      <Route path="settings/templates/:id" element={<TemplateEditorPage />} />
+                      <Route path="settings/dictionaries" element={<DictionariesPage />} />
+                      <Route path="settings/calendar" element={<CalendarPage />} />
+                      <Route path="settings/tiers" element={<TierAccessPage />} />
+                      <Route path="settings/roles" element={<RolesPage />} />
                     </Route>
                   </Route>
                 </Route>

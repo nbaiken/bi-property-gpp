@@ -126,7 +126,7 @@ export default function TemplatesPage() {
         </FileButton>
         <Button onClick={() => modals.open({
           title: "Новый шаблон",
-          children: <NewTemplate types={types} onDone={(t) => { modals.closeAll(); navigate(`/admin/templates/${t.id}`); }} />,
+          children: <NewTemplate types={types} onDone={(t) => { modals.closeAll(); navigate(`/settings/templates/${t.id}`); }} />,
         })}>+ Шаблон</Button>
         </Group>
       </Group>
@@ -141,7 +141,7 @@ export default function TemplatesPage() {
           <Table.Tbody>
             {rows.map((t) => (
               <Table.Tr key={t.id}>
-                <Table.Td fw={600} className="clickable" onClick={() => navigate(`/admin/templates/${t.id}`)}>{t.name}</Table.Td>
+                <Table.Td fw={600} className="clickable" onClick={() => navigate(`/settings/templates/${t.id}`)}>{t.name}</Table.Td>
                 <Table.Td>{t.project_type_name}</Table.Td>
                 <Table.Td>{t.task_count}</Table.Td>
                 <Table.Td>
@@ -153,9 +153,9 @@ export default function TemplatesPage() {
                 <Table.Td>{fmtDateTime(t.updated_at)}</Table.Td>
                 <Table.Td>
                   <Group gap={4} justify="flex-end">
-                    <Button size="compact-xs" variant="light" onClick={() => navigate(`/admin/templates/${t.id}`)}>Открыть</Button>
+                    <Button size="compact-xs" variant="light" onClick={() => navigate(`/settings/templates/${t.id}`)}>Открыть</Button>
                     <Button size="compact-xs" variant="default" onClick={async () => {
-                      try { const c = await api.post<Template>(`/templates/${t.id}/duplicate/`); navigate(`/admin/templates/${c.id}`); } catch (e) { notifyError(e); }
+                      try { const c = await api.post<Template>(`/templates/${t.id}/duplicate/`); navigate(`/settings/templates/${c.id}`); } catch (e) { notifyError(e); }
                     }}>Копия</Button>
                     <Button size="compact-xs" variant="subtle" color="red" onClick={() => modals.openConfirmModal({
                       title: `Удалить шаблон «${t.name}»?`, children: <Text size="sm">Проекты, созданные по нему, не изменятся.</Text>,

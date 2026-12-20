@@ -111,7 +111,7 @@ export default function TypeEditorPage() {
   const newTemplate = async () => {
     try {
       const c = await api.post<Template>("/templates/", { project_type: tid, name: `${t.name} — шаблон` });
-      navigate(`/admin/templates/${c.id}`);
+      navigate(`/settings/templates/${c.id}`);
     } catch (e) { notifyError(e); }
   };
   const copyTemplate = () => {
@@ -129,7 +129,7 @@ export default function TypeEditorPage() {
               const c = await api.post<Template>(`/templates/${src}/duplicate/`);
               await api.patch(`/templates/${c.id}/`, { project_type: tid, name: `${t.name} — ${c.name.replace(/ \(копия\)$/, "")}` });
               modals.closeAll();
-              navigate(`/admin/templates/${c.id}`);
+              navigate(`/settings/templates/${c.id}`);
             } catch (e) { notifyError(e); }
           }}>Скопировать и открыть</Button>
         </Stack>
@@ -145,7 +145,7 @@ export default function TypeEditorPage() {
           <Button variant="subtle" color="red" disabled={t.project_count > 0} onClick={() => modals.openConfirmModal({
             title: `Удалить тип «${t.name}»?`, children: <Text size="sm">Шаблоны этого типа тоже удалятся.</Text>,
             labels: { confirm: "Удалить", cancel: "Отмена" }, confirmProps: { color: "red" },
-            onConfirm: async () => { try { await api.del(`/project-types/${tid}/`); navigate("/admin/types"); } catch (e) { notifyError(e); } },
+            onConfirm: async () => { try { await api.del(`/project-types/${tid}/`); navigate("/settings/types"); } catch (e) { notifyError(e); } },
           })}>Удалить тип</Button>
         </Tooltip>
       </Group>
@@ -227,7 +227,7 @@ export default function TypeEditorPage() {
           <Table highlightOnHover fz="sm">
             <Table.Tbody>
               {own.map((x) => (
-                <Table.Tr key={x.id} className="clickable" onClick={() => navigate(`/admin/templates/${x.id}`)}>
+                <Table.Tr key={x.id} className="clickable" onClick={() => navigate(`/settings/templates/${x.id}`)}>
                   <Table.Td fw={600}>{x.name}</Table.Td>
                   <Table.Td>{x.task_count} задач</Table.Td>
                   <Table.Td>
