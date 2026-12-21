@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { Group, Paper, Text } from "@mantine/core";
-import { legend, matrix, owners, phases, roles, stages, type Mark } from "./approvalProcess";
+import { legend, matrix, owners, phases, roles, stages, type Mark } from "./approvalMatrix";
 
 const cols = stages.length;
 const grid: CSSProperties = { gridTemplateColumns: `minmax(140px, 160px) repeat(${cols}, minmax(68px, 1fr))` };
