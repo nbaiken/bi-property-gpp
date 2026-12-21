@@ -15,8 +15,17 @@ def shift_days(tasks) -> int:
 
 
 def key_task(p, tasks):
+    """Ключевая веха проекта: заданная типом проекта (КТ ввод / старт продаж).
+
+    Если её нет в графике или у неё нет плановой даты (например, у БЦ без продаж нет дат «Старта продаж»),
+    берём последнюю по плану веху — обычно ввод. Иначе проект с пустой вехой всегда выглядел «в графике».
+    """
     km = p.project_type.key_milestone_id
-    return next((t for t in tasks if km and t.milestone_id == km), None)
+    key = next((t for t in tasks if km and t.milestone_id == km), None)
+    if key and key.base_finish:
+        return key
+    dated = [t for t in tasks if t.milestone_id and t.base_finish]
+    return max(dated, key=lambda t: t.base_finish) if dated else key
 
 
 def project_delay(p, tasks) -> int:
