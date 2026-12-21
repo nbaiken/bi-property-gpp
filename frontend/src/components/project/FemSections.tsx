@@ -5,7 +5,7 @@ import { Cap, Kpi, money, pct, useFemSrc, type Fem, type FemBudget, type FemSale
 import { Stub } from "./Stub";
 
 /** Загрузка JSON ФЭМ проекта: undefined — грузится, null — ошибка. */
-function useFem(src: string | null | undefined) {
+export function useFem(src: string | null | undefined) {
   const [fem, setFem] = useState<Fem | null | undefined>(undefined);
   useEffect(() => {
     setFem(undefined);
@@ -21,7 +21,7 @@ function useFem(src: string | null | undefined) {
 const share = (part: number, total: number) => (total ? part / total : null);
 const bar = (x: number) => Math.max(0, Math.min(100, x * 100));
 
-function Notes({ items }: { items?: string[] }) {
+export function Notes({ items }: { items?: string[] }) {
   if (!items?.length) return null;
   return (
     <Card>
@@ -46,142 +46,183 @@ function Head({ fem, title, children }: { fem: Fem; title: string; children: Rea
   );
 }
 
-function Budget({ fem, b }: { fem: Fem; b: FemBudget }) {
+const budgetFacts = (b: FemBudget) => {
   const hasFact = b.total_paid != null;
-  const factLabel = b.fact_label + (b.as_of ? ` (${b.as_of})` : "");
-  const left = hasFact ? b.total_plan - b.total_paid! : null;
+  return { hasFact, factLabel: b.fact_label + (b.as_of ? ` (${b.as_of})` : ""), left: hasFact ? b.total_plan - b.total_paid! : null };
+};
+
+export function BudgetHead({ fem, b }: { fem: Fem; b: FemBudget }) {
+  const { hasFact, factLabel, left } = budgetFacts(b);
+  return (
+    <Head fem={fem} title="Бюджет проекта">
+      <Kpi cap={`Бюджет, ${b.basis}`} value={money(b.total_plan)} />
+      <Kpi cap={factLabel} value={hasFact ? money(b.total_paid) : "нет в ФЭМ"} />
+      <Kpi cap="Остаток к оплате" value={money(left)} />
+      <Kpi cap="Освоение бюджета" value={hasFact ? pct(share(b.total_paid!, b.total_plan)) : "—"} />
+    </Head>
+  );
+}
+
+export function BudgetTable({ b }: { b: FemBudget }) {
+  const { factLabel, left } = budgetFacts(b);
+  return (
+    <Card>
+      <Cap>Бюджет по статьям, {b.basis}</Cap>
+      <Table mt="xs" fz="sm" verticalSpacing={6} highlightOnHover>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>Статья</Table.Th><Table.Th ta="right">Бюджет</Table.Th><Table.Th ta="right">{factLabel}</Table.Th>
+            <Table.Th ta="right">Остаток</Table.Th><Table.Th>Освоение</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {b.items.map((x) => {
+            const p = x.paid != null ? share(x.paid, x.plan) : null;
+            return (
+              <Table.Tr key={x.label}>
+                <Table.Td>{x.label}</Table.Td>
+                <Table.Td ta="right">{money(x.plan)}</Table.Td>
+                <Table.Td ta="right">{money(x.paid)}</Table.Td>
+                <Table.Td ta="right">{x.paid == null ? "—" : money(x.plan - x.paid)}</Table.Td>
+                <Table.Td w={160}>
+                  {p == null ? <Text size="xs" c="dimmed">нет данных</Text> : (
+                    <Group gap={6} wrap="nowrap">
+                      <Progress value={bar(p)} color="teal" size="sm" style={{ flex: 1 }} />
+                      <Text size="xs" w={42} ta="right">{pct(p)}</Text>
+                    </Group>
+                  )}
+                </Table.Td>
+              </Table.Tr>
+            );
+          })}
+        </Table.Tbody>
+        <Table.Tfoot>
+          <Table.Tr>
+            <Table.Td fw={700}>Итого</Table.Td>
+            <Table.Td ta="right" fw={700}>{money(b.total_plan)}</Table.Td>
+            <Table.Td ta="right" fw={700}>{money(b.total_paid)}</Table.Td>
+            <Table.Td ta="right" fw={700}>{money(left)}</Table.Td>
+            <Table.Td />
+          </Table.Tr>
+        </Table.Tfoot>
+      </Table>
+    </Card>
+  );
+}
+
+export function BudgetDeviation({ b }: { b: FemBudget }) {
+  if (!b.deviation) return null;
+  return (
+    <Card>
+      <Cap>Отклонения от первоначального бюджета</Cap>
+      <Table mt="xs" fz="sm" verticalSpacing={6}>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>Статья</Table.Th><Table.Th ta="right">{b.deviation.base_label}</Table.Th>
+            <Table.Th ta="right">{b.deviation.cur_label}</Table.Th><Table.Th ta="right">Отклонение</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {b.deviation.items.map((x) => {
+            const d = x.current - x.base;
+            return (
+              <Table.Tr key={x.label}>
+                <Table.Td>{x.label}</Table.Td>
+                <Table.Td ta="right">{money(x.base)}</Table.Td>
+                <Table.Td ta="right">{money(x.current)}</Table.Td>
+                {/* перерасход — красным, экономия — зелёным */}
+                <Table.Td ta="right" fw={600} c={d < -0.05 ? "teal" : d > 0.05 ? "red" : undefined}>
+                  {Math.abs(d) < 0.05 ? "—" : (d > 0 ? "+" : "") + money(d)}
+                </Table.Td>
+              </Table.Tr>
+            );
+          })}
+        </Table.Tbody>
+      </Table>
+    </Card>
+  );
+}
+
+function Budget({ fem, b }: { fem: Fem; b: FemBudget }) {
   return (
     <Stack>
-      <Head fem={fem} title="Бюджет проекта">
-        <Kpi cap={`Бюджет, ${b.basis}`} value={money(b.total_plan)} />
-        <Kpi cap={factLabel} value={hasFact ? money(b.total_paid) : "нет в ФЭМ"} />
-        <Kpi cap="Остаток к оплате" value={money(left)} />
-        <Kpi cap="Освоение бюджета" value={hasFact ? pct(share(b.total_paid!, b.total_plan)) : "—"} />
-      </Head>
-      <Card>
-        <Cap>Бюджет по статьям, {b.basis}</Cap>
-        <Table mt="xs" fz="sm" verticalSpacing={6} highlightOnHover>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Статья</Table.Th><Table.Th ta="right">Бюджет</Table.Th><Table.Th ta="right">{factLabel}</Table.Th>
-              <Table.Th ta="right">Остаток</Table.Th><Table.Th>Освоение</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {b.items.map((x) => {
-              const p = x.paid != null ? share(x.paid, x.plan) : null;
-              return (
-                <Table.Tr key={x.label}>
-                  <Table.Td>{x.label}</Table.Td>
-                  <Table.Td ta="right">{money(x.plan)}</Table.Td>
-                  <Table.Td ta="right">{money(x.paid)}</Table.Td>
-                  <Table.Td ta="right">{x.paid == null ? "—" : money(x.plan - x.paid)}</Table.Td>
-                  <Table.Td w={160}>
-                    {p == null ? <Text size="xs" c="dimmed">нет данных</Text> : (
-                      <Group gap={6} wrap="nowrap">
-                        <Progress value={bar(p)} color="teal" size="sm" style={{ flex: 1 }} />
-                        <Text size="xs" w={42} ta="right">{pct(p)}</Text>
-                      </Group>
-                    )}
-                  </Table.Td>
-                </Table.Tr>
-              );
-            })}
-          </Table.Tbody>
-          <Table.Tfoot>
-            <Table.Tr>
-              <Table.Td fw={700}>Итого</Table.Td>
-              <Table.Td ta="right" fw={700}>{money(b.total_plan)}</Table.Td>
-              <Table.Td ta="right" fw={700}>{money(b.total_paid)}</Table.Td>
-              <Table.Td ta="right" fw={700}>{money(left)}</Table.Td>
-              <Table.Td />
-            </Table.Tr>
-          </Table.Tfoot>
-        </Table>
-      </Card>
-      {b.deviation && (
-        <Card>
-          <Cap>Отклонения от первоначального бюджета</Cap>
-          <Table mt="xs" fz="sm" verticalSpacing={6}>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Статья</Table.Th><Table.Th ta="right">{b.deviation.base_label}</Table.Th>
-                <Table.Th ta="right">{b.deviation.cur_label}</Table.Th><Table.Th ta="right">Отклонение</Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {b.deviation.items.map((x) => {
-                const d = x.current - x.base;
-                return (
-                  <Table.Tr key={x.label}>
-                    <Table.Td>{x.label}</Table.Td>
-                    <Table.Td ta="right">{money(x.base)}</Table.Td>
-                    <Table.Td ta="right">{money(x.current)}</Table.Td>
-                    {/* перерасход — красным, экономия — зелёным */}
-                    <Table.Td ta="right" fw={600} c={d < -0.05 ? "teal" : d > 0.05 ? "red" : undefined}>
-                      {Math.abs(d) < 0.05 ? "—" : (d > 0 ? "+" : "") + money(d)}
-                    </Table.Td>
-                  </Table.Tr>
-                );
-              })}
-            </Table.Tbody>
-          </Table>
-        </Card>
-      )}
+      <BudgetHead fem={fem} b={b} />
+      <BudgetTable b={b} />
+      <BudgetDeviation b={b} />
       <Notes items={b.notes} />
     </Stack>
   );
 }
 
-function Sales({ fem, s }: { fem: Fem; s: FemSales }) {
+export function SalesHead({ fem, s }: { fem: Fem; s: FemSales }) {
   const rent = s.mode === "rent";
   const first = s.items[0];
+  return (
+    <Head fem={fem} title={rent ? "Аренда (доходы по ФЭМ)" : "Продажи"}>
+      <Kpi cap={rent ? "Поступления от аренды за горизонт ФЭМ" : "План продаж, с НДС"} value={money(s.total)} />
+      <Kpi cap={rent ? "Площадь в аренду, м²" : "Площадь к продаже, м²"} value={money(s.area)} />
+      <Kpi cap={rent ? "Ставка офисов, ₸/м² в мес." : "Цена офисов, ₸/м²"} value={money(first?.price ?? null)} />
+      <Kpi cap={rent ? "Факт аренды" : "Факт продаж"} value={s.fact ? money(s.fact.total) : "нет в ФЭМ"} />
+    </Head>
+  );
+}
+
+export function SalesItems({ s }: { s: FemSales }) {
+  const rent = s.mode === "rent";
+  return (
+    <Card>
+      <Cap>{rent ? "Арендопригодные площади и ставки" : "Что продаём"}</Cap>
+      <Table mt="xs" fz="sm" verticalSpacing={6}>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>Позиция</Table.Th><Table.Th ta="right">Количество</Table.Th>
+            <Table.Th ta="right">{rent ? "Ставка, ₸ в мес." : "Цена за ед., ₸"}</Table.Th>
+            <Table.Th ta="right">{rent ? "Годовой доход, млн ₸" : "Сумма, млн ₸"}</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {s.items.map((x) => (
+            <Table.Tr key={x.label}>
+              <Table.Td>{x.label}</Table.Td>
+              <Table.Td ta="right">{x.qty.toLocaleString("ru-RU", { maximumFractionDigits: 1 })} {x.unit}</Table.Td>
+              <Table.Td ta="right">{money(x.price)}</Table.Td>
+              <Table.Td ta="right" fw={600}>{money(x.amount)}</Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </Card>
+  );
+}
+
+export function SalesChart({ s, height = 240 }: { s: FemSales; height?: number }) {
+  const rent = s.mode === "rent";
   const per = s.schedule.period === "month" ? "месяцам" : s.schedule.period === "quarter" ? "кварталам" : "годам";
   const data = s.schedule.labels.map((q, i) => ({ q, v: s.schedule.values[i] }));
   return (
+    <Card>
+      <Cap>{rent ? "Поступления от аренды" : "План поступлений от продаж"} по {per}, млн ₸</Cap>
+      <div style={{ height, marginTop: 12 }}>
+        <ResponsiveContainer>
+          <BarChart data={data} margin={{ top: 16, right: 8, left: 8, bottom: 0 }}>
+            <CartesianGrid vertical={false} stroke="#eceef2" />
+            <XAxis dataKey="q" tickLine={false} fontSize={11} />
+            <YAxis tickFormatter={(x: number) => money(x)} fontSize={11} width={64} />
+            <Tooltip formatter={(x) => [`${money(Number(x))} млн ₸`, rent ? "Аренда" : "Поступления"]} cursor={{ fill: "rgba(0,0,0,0.04)" }} />
+            <Bar dataKey="v" fill="#1D9E75" radius={2} isAnimationActive={false} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </Card>
+  );
+}
+
+function Sales({ fem, s }: { fem: Fem; s: FemSales }) {
+  return (
     <Stack>
-      <Head fem={fem} title={rent ? "Аренда (доходы по ФЭМ)" : "Продажи"}>
-        <Kpi cap={rent ? "Поступления от аренды за горизонт ФЭМ" : "План продаж, с НДС"} value={money(s.total)} />
-        <Kpi cap={rent ? "Площадь в аренду, м²" : "Площадь к продаже, м²"} value={money(s.area)} />
-        <Kpi cap={rent ? "Ставка офисов, ₸/м² в мес." : "Цена офисов, ₸/м²"} value={money(first?.price ?? null)} />
-        <Kpi cap={rent ? "Факт аренды" : "Факт продаж"} value={s.fact ? money(s.fact.total) : "нет в ФЭМ"} />
-      </Head>
-      <Card>
-        <Cap>{rent ? "Арендопригодные площади и ставки" : "Что продаём"}</Cap>
-        <Table mt="xs" fz="sm" verticalSpacing={6}>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Позиция</Table.Th><Table.Th ta="right">Количество</Table.Th>
-              <Table.Th ta="right">{rent ? "Ставка, ₸ в мес." : "Цена за ед., ₸"}</Table.Th>
-              <Table.Th ta="right">{rent ? "Годовой доход, млн ₸" : "Сумма, млн ₸"}</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {s.items.map((x) => (
-              <Table.Tr key={x.label}>
-                <Table.Td>{x.label}</Table.Td>
-                <Table.Td ta="right">{x.qty.toLocaleString("ru-RU", { maximumFractionDigits: 1 })} {x.unit}</Table.Td>
-                <Table.Td ta="right">{money(x.price)}</Table.Td>
-                <Table.Td ta="right" fw={600}>{money(x.amount)}</Table.Td>
-              </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-      </Card>
-      <Card>
-        <Cap>{rent ? "Поступления от аренды" : "План поступлений от продаж"} по {per}, млн ₸</Cap>
-        <div style={{ height: 240, marginTop: 12 }}>
-          <ResponsiveContainer>
-            <BarChart data={data} margin={{ top: 16, right: 8, left: 8, bottom: 0 }}>
-              <CartesianGrid vertical={false} stroke="#eceef2" />
-              <XAxis dataKey="q" tickLine={false} fontSize={11} />
-              <YAxis tickFormatter={(x: number) => money(x)} fontSize={11} width={64} />
-              <Tooltip formatter={(x) => [`${money(Number(x))} млн ₸`, rent ? "Аренда" : "Поступления"]} cursor={{ fill: "rgba(0,0,0,0.04)" }} />
-              <Bar dataKey="v" fill="#1D9E75" radius={2} isAnimationActive={false} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </Card>
+      <SalesHead fem={fem} s={s} />
+      <SalesItems s={s} />
+      <SalesChart s={s} />
       <Notes items={s.notes} />
     </Stack>
   );
