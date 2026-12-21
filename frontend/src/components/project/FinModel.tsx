@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Badge, Card, Group, Loader, Progress, SimpleGrid, Stack, Text, Title } from "@mantine/core";
-import { Bar, CartesianGrid, Cell, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, CartesianGrid, Cell, ComposedChart, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 /** Итоговые цифры ФЭМ, выгруженные из Excel скриптом scripts/export_fem_json.py. Суммы — млн ₸ с НДС, доли — 0.25 = 25%. */
 type FemItem = { label: string; value: number; color?: string };
@@ -13,8 +13,14 @@ export type Fem = {
   };
   sources: { total: number; items: FemItem[] };
   uses: { total: number; items: FemItem[] };
-  cashflow: { labels: string[]; values: number[]; period?: "quarter" | "year" };
+  // inflows/outflows — приток (+) и отток (−) за период; breakdown — те же суммы по статьям
+  // (capex — инвестиционная статья). Без breakdown график рисует чистый поток за период.
+  cashflow: {
+    labels: string[]; values: number[]; period?: "quarter" | "year"; inflows?: number[]; outflows?: number[];
+    breakdown?: { in: CfItem[]; out: CfItem[] }[];
+  };
 };
+type CfItem = { label: string; value: number; capex?: boolean };
 
 // ФЭМ проектов лежат в frontend/public/data/fem/: index.json — {название проекта: файл},
 // файлы пишет scripts/export_fem_json.py. Индекс грузим один раз на всё приложение.
@@ -74,27 +80,90 @@ function Split({ title, total, items, color }: { title: string; total: number; i
   );
 }
 
-function CashFlow({ cf }: { cf: Fem["cashflow"] }) {
+const WF = { up: "#1D9E75", down: "#D85A30", total: "#534AB7" };
+type Step = { q: string; i: number; range: [number, number]; delta: number; cum: number; kind: keyof typeof WF };
+
+/** Шаги водопада: каждый период — от накопленного потока к новому значению, в конце — итог. */
+function steps(cf: Fem["cashflow"]): Step[] {
   let acc = 0;
-  const data = cf.labels.map((q, i) => {
-    acc += cf.values[i] ?? 0;
-    return { q, flow: cf.values[i] ?? 0, cum: Math.round(acc * 10) / 10 };
+  const out: Step[] = cf.labels.map((q, i) => {
+    const v = cf.values[i] ?? 0, from = acc;
+    acc = Math.round((acc + v) * 100) / 100;
+    return { q, i, range: [Math.min(from, acc), Math.max(from, acc)], delta: v, cum: acc, kind: v < 0 ? "down" : "up" };
   });
+  out.push({ q: "Итого", i: -1, range: [Math.min(0, acc), Math.max(0, acc)], delta: acc, cum: acc, kind: "total" });
+  return out;
+}
+
+/** Подпись шага: внутри столбика, если влезает, иначе над (рост) или под (снижение) ним. */
+function StepLabel(props: { x?: number | string; y?: number | string; width?: number | string; height?: number | string; value?: number | string }) {
+  const x = Number(props.x ?? 0), y = Number(props.y ?? 0), w = Number(props.width ?? 0), h = Number(props.height ?? 0);
+  const v = Number(props.value ?? 0);
+  if (!v || w < 18) return null;
+  const text = money(v);
+  const inside = Math.abs(h) >= 16 && w >= text.length * 6 + 6; // ~6px на символ при 10px
+  const top = Math.min(y, y + h), bottom = Math.max(y, y + h);
+  const ty = inside ? (top + bottom) / 2 : v >= 0 ? top - 4 : bottom + 11;
+  return (
+    <text x={x + w / 2} y={ty} textAnchor="middle" dominantBaseline={inside ? "central" : "auto"}
+      fontSize={10} fontWeight={600} fill={inside ? "#fff" : "#1f2937"}>
+      {text}
+    </text>
+  );
+}
+
+
+/** Подсказка: поток за период и, если есть, его статьи — поступления и расходы. */
+function StepTip({ active, payload, per, cf }: { active?: boolean; payload?: { payload: Step }[]; per: string; cf: Fem["cashflow"] }) {
+  const s = active ? payload?.[0]?.payload : undefined;
+  if (!s) return null;
+  const b = s.i >= 0 ? cf.breakdown?.[s.i] : undefined;
+  const rows = b ? [...b.in, ...b.out].sort((x, y) => y.value - x.value) : [];
+  return (
+    <Card padding="xs" shadow="sm" withBorder style={{ maxWidth: 280 }}>
+      <Text size="xs" fw={700}>{s.q}</Text>
+      {s.kind !== "total" && <Text size="xs">Поток за {per}: {money(s.delta)}</Text>}
+      {rows.map((r) => (
+        <Group key={r.label} justify="space-between" gap="md" wrap="nowrap">
+          <Text size="xs" c="dimmed" truncate>{r.label}</Text>
+          <Text size="xs" c={r.value < 0 ? WF.down : WF.up} fw={600}>{money(r.value)}</Text>
+        </Group>
+      ))}
+      <Text size="xs" c="dimmed">накопленный поток: {money(s.cum)}</Text>
+    </Card>
+  );
+}
+
+/** Водопад денежного потока по периодам (одинаковый вид для всех проектов). */
+function CashFlow({ cf }: { cf: Fem["cashflow"] }) {
+  const data = steps(cf);
+  const per = cf.period === "year" ? "год" : "квартал";
+  const legend = [{ k: "up", t: "Поступления" }, { k: "down", t: "Расходы" }, { k: "total", t: "Итого" }] as const;
   return (
     <Card>
-      <Cap>Денежный поток проекта по {cf.period === "year" ? "годам" : "кварталам"}, млн ₸</Cap>
-      <div style={{ height: 240, marginTop: 12 }} role="img" aria-label="Денежный поток проекта">
+      <Group justify="space-between" wrap="wrap" gap="xs">
+        <Cap>Денежный поток проекта по {cf.period === "year" ? "годам" : "кварталам"}, млн ₸</Cap>
+        <Group gap="md">
+          {legend.map((l) => (
+            <Group key={l.k} gap={6}>
+              <div style={{ width: 10, height: 10, borderRadius: 2, background: WF[l.k] }} />
+              <Text size="xs" c="dimmed">{l.t}</Text>
+            </Group>
+          ))}
+        </Group>
+      </Group>
+      <div style={{ height: 260, marginTop: 12 }} role="img" aria-label="Денежный поток проекта, водопад">
         <ResponsiveContainer>
-          <ComposedChart data={data} margin={{ top: 4, right: 8, left: 8, bottom: 0 }}>
+          <ComposedChart data={data} margin={{ top: 16, right: 8, left: 8, bottom: 0 }}>
             <CartesianGrid vertical={false} stroke="#eceef2" />
             <XAxis dataKey="q" tickLine={false} fontSize={11} />
             <YAxis tickFormatter={(x: number) => money(x)} fontSize={11} width={64} />
-            <Tooltip formatter={(v) => money(Number(v))} />
-            <Legend iconSize={10} wrapperStyle={{ fontSize: 12 }} />
-            <Bar dataKey="flow" name={cf.period === "year" ? "Поток за год" : "Поток за квартал"} fill="#1D9E75" radius={2}>
-              {data.map((d) => <Cell key={d.q} fill={d.flow < 0 ? "#D85A30" : "#1D9E75"} />)}
+            <ReferenceLine y={0} stroke="#9aa0ab" />
+            <Tooltip content={<StepTip per={per} cf={cf} />} cursor={{ fill: "rgba(0,0,0,0.04)" }} />
+            <Bar dataKey="range" radius={2} isAnimationActive={false}>
+              {data.map((d) => <Cell key={d.q} fill={WF[d.kind]} />)}
+              <LabelList dataKey="delta" content={<StepLabel />} />
             </Bar>
-            <Line dataKey="cum" name="Накопленный поток" stroke="#534AB7" strokeWidth={2} dot={false} />
           </ComposedChart>
         </ResponsiveContainer>
       </div>

@@ -203,6 +203,13 @@ docker-compose.prod.yml  боевой запуск (gunicorn + nginx)
    заголовком блока появляется пометка «без расходов после продажи».
    Скрипт пишет `frontend/public/data/fem/<проект латиницей>.json` и добавляет проект в `index.json`.
 3. Закоммитить и запушить файлы из `frontend/public/data/fem/`, затем выкатить фронтенд.
+4. По желанию — заполнить пустые поля паспорта (площадь, себестоимость, продажи, чистая прибыль,
+   IRR, PP) из ФЭМ; заполненные вручную поля не меняются. На сервере после выкатки:
+   ```bash
+   docker compose -f docker-compose.prod.yml exec backend python manage.py fill_passport_from_fem --dry-run
+   docker compose -f docker-compose.prod.yml exec backend python manage.py fill_passport_from_fem
+   ```
+   ФЭМ команда берёт у фронтенда (`http://frontend/data/fem/`); `--overwrite` перезаписывает и заполненные поля.
 
 ## Бой
 

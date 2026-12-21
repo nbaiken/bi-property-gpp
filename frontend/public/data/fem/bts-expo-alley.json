@@ -1,7 +1,7 @@
 {
   "title": "Expo Alley 2 (Nexpo Global Tower)",
   "scenario": "ФЭМ «ФЭМ_Nexpo Global Tower_structuring» · без расходов после продажи (2027)",
-  "updated": "21.12.2026 18:27",
+  "updated": "21.12.2026 18:41",
   "gba": 60000.0,
   "gla": 40000.0,
   "checks_ok": null,
@@ -69,6 +69,60 @@
     "values": [
       -4350.0,
       18906.32
+    ],
+    "inflows": [
+      0.0,
+      100706.67
+    ],
+    "outflows": [
+      -4350.0,
+      -81800.34
+    ],
+    "breakdown": [
+      {
+        "in": [],
+        "out": [
+          {
+            "label": "Земля",
+            "value": -2800.0,
+            "capex": true
+          },
+          {
+            "label": "ПСД",
+            "value": -800.0,
+            "capex": true
+          },
+          {
+            "label": "Расходы на реализацию",
+            "value": -750.0,
+            "capex": true
+          }
+        ]
+      },
+      {
+        "in": [
+          {
+            "label": "Доходы от продажи БЦ",
+            "value": 100706.67
+          }
+        ],
+        "out": [
+          {
+            "label": "КПН + НДС",
+            "value": -6550.34
+          },
+          {
+            "label": "СМР БЦ",
+            "value": -74500.0,
+            "capex": true
+          },
+          {
+            "label": "Расходы на реализацию",
+            "value": -750.0,
+            "capex": true
+          }
+        ]
+      }
     ]
   }
 }

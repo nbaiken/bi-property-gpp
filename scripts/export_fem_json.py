@@ -273,6 +273,24 @@ def build_corp(wb, title, scenario, cut_after_sale=False):
     # (вклады инвестора в инвестиционном разделе — финансирование, не поток проекта)
     op_net = [op["in_total"][i] - op["out_total"][i] for i in range(n)]
     cf = [round((op_net[i] - inv["out_total"][i]) / k, 2) for i in H]
+    # для графика: приток (поступления от операций) и отток (операционные выплаты + инвестиции)
+    inflow = [round(op["in_total"][i] / k, 2) for i in H]
+    outflow = [round(-(op["out_total"][i] + inv["out_total"][i]) / k, 2) for i in H]
+    # разбивка по статьям за каждый год: поступления (+) и расходы (−); НДС и КПН вместе
+    def items(rows, i, sign, capex=False):
+        out = {}
+        for lab, v in rows:
+            name = "КПН + НДС" if re.match(r"^(НДС|КПН)\b", lab) else re.sub(r"\s*%$", "", lab)
+            out[name] = out.get(name, 0.0) + v[i]
+        return [{"label": n, "value": round(sign * v / k, 2), **({"capex": True} if capex else {})}
+                for n, v in out.items() if abs(v) > 0.5]
+    # capex: статья инвестиционных затрат (график показывает такие годы по статьям)
+    breakdown = [{"in": items(op["in"], i, 1), "out": items(op["out"], i, -1) + items(inv["out"], i, -1, True)} for i in H]
+    # если статьи не сходятся с итоговыми строками модели — показываем разницу отдельным шагом
+    for i, b in zip(H, breakdown):
+        diff = round(cf[i] - sum(x["value"] for x in b["in"] + b["out"]), 2)
+        if abs(diff) > 0.1:
+            b["in" if diff > 0 else "out"].append({"label": "Расхождение с итогом модели", "value": diff})
     nz = [i for i, v in enumerate(cf) if abs(v) > 0.05]
     lo, hi = (nz[0], min(horizon, nz[-1] + 2)) if nz else (0, horizon)
 
@@ -305,7 +323,8 @@ def build_corp(wb, title, scenario, cut_after_sale=False):
         "sources": {"total": round(sum(s["value"] for s in sources), 4),
                     "items": [{**s, "value": round(s["value"], 4)} for s in sources]},
         "uses": {"total": round(uses_total, 4), "items": [{**u, "value": round(u["value"], 4)} for u in uses]},
-        "cashflow": {"period": "year", "labels": [str(y) for y in years[lo:hi]], "values": cf[lo:hi]},
+        "cashflow": {"period": "year", "labels": [str(y) for y in years[lo:hi]], "values": cf[lo:hi],
+                     "inflows": inflow[lo:hi], "outflows": outflow[lo:hi], "breakdown": breakdown[lo:hi]},
     }
 
 

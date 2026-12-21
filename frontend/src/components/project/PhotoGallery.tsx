@@ -28,7 +28,7 @@ function usePhotoUrls(photos: ProjectPhoto[]) {
 
 const label = (ph: ProjectPhoto) => [ph.caption, fmtDate(ph.taken_at ?? ph.created_at)].filter(Boolean).join(" · ");
 
-/** «Фото площадки» в Обзоре: обложка, лента миниатюр, просмотр с подписью и действиями. */
+/** «Фото проекта» в Обзоре: обложка, лента миниатюр, просмотр с подписью и действиями. */
 export function PhotoGallery({ p, userId, onChanged }: { p: ProjectDetail; userId: number; onChanged: (photos: ProjectPhoto[]) => void }) {
   const photos = p.photos;
   const urls = usePhotoUrls(photos);
@@ -53,7 +53,7 @@ export function PhotoGallery({ p, userId, onChanged }: { p: ProjectDetail; userI
   return (
     <Card h="100%">
       <Group justify="space-between" mb="sm">
-        <Text size="xs" fw={700} tt="uppercase" c="dimmed">Фото площадки{photos.length ? ` · ${photos.length}` : ""}</Text>
+        <Text size="xs" fw={700} tt="uppercase" c="dimmed">Фото проекта{photos.length ? ` · ${photos.length}` : ""}</Text>
         {p.can.work && (
           <FileButton multiple accept="image/*" onChange={upload}>
             {(props) => <Button {...props} size="xs" variant="light" loading={busy}>+ Добавить фото</Button>}
@@ -62,7 +62,7 @@ export function PhotoGallery({ p, userId, onChanged }: { p: ProjectDetail; userI
       </Group>
       {!cover ? (
         <Stack align="center" justify="center" h={280} bg="gray.0" style={{ borderRadius: 12 }}>
-          <Text size="sm" c="dimmed">Фото площадки пока нет</Text>
+          <Text size="sm" c="dimmed">Фото проекта пока нет</Text>
         </Stack>
       ) : (
         <>
