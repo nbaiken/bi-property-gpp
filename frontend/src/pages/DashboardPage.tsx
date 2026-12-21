@@ -7,7 +7,7 @@ import { Gantt, GanttLegend, type GanttMode, type GanttRow } from "../components
 import { notifyError } from "../components/common";
 import { PortfolioRoadmap, type DashProject } from "../components/PortfolioRoadmap";
 import { fmtDate } from "../lib";
-import type { Health } from "../types";
+import type { City, Health } from "../types";
 import { brand } from "../theme";
 
 const BADGE: Record<Health, { bg: string; color: string }> = {
@@ -56,6 +56,7 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [data, setData] = useState<{ projects: DashProject[] } | null>(null);
+  const [dict, setDict] = useState<City[]>([]);
   // фильтры живут в адресе — «Назад» из проекта возвращает их как были
   const [q, setQ] = useSearchParams();
   const get = (k: string) => q.get(k);
@@ -70,6 +71,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     api.get<{ projects: DashProject[] }>("/dashboard/").then(setData).catch(notifyError);
+    api.get<City[]>("/cities/").then(setDict).catch(notifyError);
   }, []);
 
   const rows = useMemo(() => (data?.projects ?? []).filter((p) =>
@@ -79,9 +81,12 @@ export default function DashboardPage() {
   if (!data) return <Loader />;
   const uniq = <T,>(xs: T[]) => [...new Set(xs)];
   const all = data.projects;
-  // города для вкладок — из всех проектов портфеля, а не только перспективных:
-  // иначе город, где сейчас идёт только СМР (например, Атырау), пропадал из фильтра
-  const cities = uniq(all.map((p) => p.city)).sort((a, b) => a.localeCompare(b, "ru"));
+  // города для вкладок — из справочника (с учётом выбранного управления) и из проектов:
+  // раньше брались только из перспективных проектов, и город без них (Атырау) пропадал
+  const cities = uniq([
+    ...dict.filter((c) => !dir || String(c.directorate) === dir).map((c) => c.name),
+    ...rows.map((p) => p.city),
+  ]).sort((a, b) => a.localeCompare(b, "ru"));
   const kpiRows = rows.filter((p) => city === "all" || p.city === city);
   const area = (ps: DashProject[]) => (ps.reduce((s, p) => s + Number(p.area_m2 || 0), 0) / 1000).toFixed(1).replace(".", ",");
   const byType = (t: string) => kpiRows.filter((p) => p.type === t);
