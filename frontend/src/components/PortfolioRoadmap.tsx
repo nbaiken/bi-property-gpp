@@ -182,10 +182,9 @@ function ProjectBlock({ p, mode, scale, onOpen }: { p: DashProject; mode: GanttM
 }
 
 /** Дорожная карта портфеля: проект → фазы → задачи, с фильтром по городу и видом план/прогноз. */
-export function PortfolioRoadmap({ rows, city, onCity, mode, onMode, onOpen }: {
-  rows: DashProject[]; city: string; onCity: (c: string) => void; mode: GanttMode; onMode: (m: GanttMode) => void; onOpen: (id: number) => void;
+export function PortfolioRoadmap({ rows, cities, city, onCity, mode, onMode, onOpen }: {
+  rows: DashProject[]; cities: string[]; city: string; onCity: (c: string) => void; mode: GanttMode; onMode: (m: GanttMode) => void; onOpen: (id: number) => void;
 }) {
-  const cities = [...new Set(rows.map((p) => p.city))].sort();
   const shown = rows.filter((p) => city === "all" || p.city === city);
   const scale = useScale(shown);
   const legend = (color: string, text: string, opacity = 1, round = false) => (

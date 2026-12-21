@@ -79,6 +79,9 @@ export default function DashboardPage() {
   if (!data) return <Loader />;
   const uniq = <T,>(xs: T[]) => [...new Set(xs)];
   const all = data.projects;
+  // города для вкладок — из всех проектов портфеля, а не только перспективных:
+  // иначе город, где сейчас идёт только СМР (например, Атырау), пропадал из фильтра
+  const cities = uniq(all.map((p) => p.city)).sort((a, b) => a.localeCompare(b, "ru"));
   const kpiRows = rows.filter((p) => city === "all" || p.city === city);
   const area = (ps: DashProject[]) => (ps.reduce((s, p) => s + Number(p.area_m2 || 0), 0) / 1000).toFixed(1).replace(".", ",");
   const byType = (t: string) => kpiRows.filter((p) => p.type === t);
@@ -118,7 +121,7 @@ export default function DashboardPage() {
         </Card>
       )}
 
-      <PortfolioRoadmap rows={rows.filter((p) => p.stage !== "construction")} city={city} onCity={(c) => set("city", c, "all")} mode={mode} onMode={(m) => set("view", m, "both")}
+      <PortfolioRoadmap rows={rows.filter((p) => p.stage !== "construction")} cities={cities} city={city} onCity={(c) => set("city", c, "all")} mode={mode} onMode={(m) => set("view", m, "both")}
         onOpen={(id) => navigate(`/projects/${id}`)} />
       <Text size="xs" c="dimmed" ta="right">Отставание проекта — сдвиг ключевой вехи (ввод / старт продаж) от плана в календарных днях; минус — опережение.</Text>
     </Stack>
