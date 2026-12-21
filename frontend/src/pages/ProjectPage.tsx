@@ -38,6 +38,7 @@ import { fmtDate, fmtDateTime, iso, STAGE, STATUS } from "../lib";
 import type { Change, ProjectDetail } from "../types";
 import { Overview } from "../components/project/Overview";
 import { ECONOMY, Stub } from "../components/project/Stub";
+import { FinModel, useFemSrc } from "../components/project/FinModel";
 
 const SECTIONS = [
   { group: "Проект", items: [{ key: "overview", label: "Обзор" }, { key: "gpr", label: "ГПР" }, { key: "gantt", label: "График и КТ" }] },
@@ -240,6 +241,7 @@ export default function ProjectPage() {
   const [view, setView] = useState<"phases" | "tasks">("phases");
   const load = useCallback(() => api.get<ProjectDetail>(`/projects/${id}/`).then(setP).catch(notifyError), [id]);
   useEffect(() => { load(); }, [load]);
+  const femSrc = useFemSrc(p?.name);
   if (!p || !user) return <Loader />;
 
   const act = async (path: string, body: object = {}, ok = "Готово") => {
@@ -321,7 +323,7 @@ export default function ProjectPage() {
                 {g.items.map((i) => (
                   <NavLink key={i.key} label={i.label} active={section === i.key} onClick={() => go(i.key)} style={{ borderRadius: 10 }}
                     fw={section === i.key ? 700 : 500} rightSection={i.key === "gpr" ? <Text size="xs" c="dimmed" fw={600}>{p.tasks_done}/{p.tasks_total}</Text>
-                      : ECONOMY.some((e) => e.key === i.key) ? <Badge size="xs" variant="light" color="peach">скоро</Badge> : null} />
+                      : ECONOMY.some((e) => e.key === i.key) && !(i.key === "finmodel" && femSrc) ? <Badge size="xs" variant="light" color="peach">скоро</Badge> : null} />
                 ))}
               </div>
             ))}
@@ -329,7 +331,7 @@ export default function ProjectPage() {
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           {section === "overview" && (
-            <Overview p={p} userId={user.id} go={go} onProject={setP} onPhotos={(photos) => setP({ ...p, photos })}
+            <Overview p={p} userId={user.id} hasFem={!!femSrc} go={go} onProject={setP} onPhotos={(photos) => setP({ ...p, photos })}
               passport={<Passport key={p.id} p={p} reload={load} />} />
           )}
           {section === "gpr" && <Card><TaskTable project={p} userId={user.id} onChanged={load} /></Card>}
@@ -349,7 +351,9 @@ export default function ProjectPage() {
               ) : <TaskGantt tasks={p.tasks} phases={p.phases} critical={p.critical} showCritical={p.schedule_version === 2} onChanged={load} />}
             </Card>
           )}
-          {ECONOMY.some((e) => e.key === section) && <Stub section={section} />}
+          {section === "finmodel" && femSrc
+            ? <FinModel src={femSrc} />
+            : ECONOMY.some((e) => e.key === section) && <Stub section={section} />}
           {section === "files" && <Files p={p} />}
           {section === "comments" && <Comments p={p} />}
           {section === "history" && <History p={p} />}

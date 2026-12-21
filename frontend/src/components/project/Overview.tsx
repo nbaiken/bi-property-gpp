@@ -40,8 +40,8 @@ const diff = (a: string | null, b: string | null) =>
   a && b ? Math.round((new Date(a).getTime() - new Date(b).getTime()) / 86400000) : null;
 
 /** Первая страница карточки проекта: сроки, фото и карта, паспорт, КТ, ближайшие задачи, экономика. */
-export function Overview({ p, userId, passport, go, onProject, onPhotos }: {
-  p: ProjectDetail; userId: number; passport: React.ReactNode; go: (section: string) => void;
+export function Overview({ p, userId, hasFem, passport, go, onProject, onPhotos }: {
+  p: ProjectDetail; userId: number; hasFem: boolean; passport: React.ReactNode; go: (section: string) => void;
   onProject: (p: ProjectDetail) => void; onPhotos: (photos: ProjectPhoto[]) => void;
 }) {
   const live = p.tasks.filter((t) => !t.is_deleted);
@@ -127,7 +127,7 @@ export function Overview({ p, userId, passport, go, onProject, onPhotos }: {
       <SimpleGrid cols={{ base: 1, md: 3 }}>
         {ECONOMY.map((e) => (
           <Card key={e.key} className="clickable" onClick={() => go(e.key)}>
-            <Group justify="space-between" mb={6}><Cap>{e.title}</Cap><Badge size="sm" variant="light" color="peach">скоро</Badge></Group>
+            <Group justify="space-between" mb={6}><Cap>{e.title}</Cap>{!(e.key === "finmodel" && hasFem) && <Badge size="sm" variant="light" color="peach">скоро</Badge>}</Group>
             <Text size="sm" c="dimmed">{e.short}</Text>
           </Card>
         ))}
