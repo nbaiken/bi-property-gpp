@@ -10,6 +10,7 @@ const paths: Record<string, string> = {
   dictionaries: "M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11",
   calendar: "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5",
   users: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-5-6",
+  regulations: "M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2zM4 17a2 2 0 0 1 2-2h12M8 7h6M8 11h6",
   audit: "M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3",
 };
 

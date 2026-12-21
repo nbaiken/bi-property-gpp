@@ -114,3 +114,129 @@ body {
 
 .comment-cell { border-radius: 6px; padding: 2px 4px; margin: -2px -4px; }
 .comment-cell:hover { background: var(--mantine-color-indigo-0); }
+
+/* ===== Регламенты: матрица согласования (RACI) ===== */
+.raci-scroll {
+  overflow-x: auto;
+}
+.raci {
+  display: grid;
+  row-gap: 6px;
+  font-size: 12px;
+  color: #1e1e4f;
+}
+.raci-corner {
+  background: transparent;
+}
+.raci-band {
+  margin: 0 2px;
+  border-radius: 4px;
+  padding: 4px 6px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.raci-band-dark { background: #1e1e4f; color: #fff; }
+.raci-band-accent { background: #2c46e0; color: #fff; }
+.raci-band-light { background: #5b66d6; color: #fff; }
+.raci-band-muted { background: #e3e6f3; color: #1e1e4f; }
+.raci-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1e1e4f;
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-radius: 8px;
+  margin-right: 6px;
+}
+.raci-stage {
+  position: relative;
+  min-height: 84px;
+  padding: 8px 14px 8px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.2;
+  background: #9aa3e8; /* цвет контура шеврона */
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%, 10px 50%);
+  margin-right: -7px;
+}
+.raci-stage::before {
+  content: "";
+  position: absolute;
+  inset: 1.5px 2px;
+  background: #fff;
+  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 0 100%, 9px 50%);
+  transition: background 0.1s;
+}
+.raci-stage > * { position: relative; }
+.raci-stage b { font-size: 11.5px; font-weight: 700; }
+.raci-stage span { font-size: 10.5px; color: #5c6280; }
+.raci-stage .raci-stage-num {
+  position: absolute;
+  top: 5px;
+  left: 16px;
+  font-size: 9px;
+  color: #9aa3c7;
+}
+.raci-stage-dark, .raci-stage-accent { color: #fff; }
+.raci-stage-dark::before { background: #1e1e4f; }
+.raci-stage-accent::before { background: #2c46e0; }
+.raci-stage-dark span, .raci-stage-accent span { color: #cfd4ff; }
+.raci-stage.is-hot::before { background: #dfe3ff; }
+.raci-stage-dark.is-hot::before { background: #2c2c6e; }
+.raci-stage-accent.is-hot::before { background: #4058f0; }
+.raci-role {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  min-height: 48px;
+  border-radius: 6px;
+  margin-right: 6px;
+  font-weight: 700;
+  font-size: 13px;
+  color: #fff;
+}
+.raci-role-main { background: #5a5f9a; }
+.raci-role-dark { background: #1e1e4f; }
+.raci-role-light { background: #8d93c6; }
+.raci-role.is-hot { outline: 2px solid #0922d6; outline-offset: -2px; }
+.raci-sticky {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+}
+.raci-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  background: #eef0fa;
+}
+.raci-cell.is-first { border-radius: 6px 0 0 6px; }
+.raci-cell.is-last { border-radius: 0 6px 6px 0; }
+.raci-cell.is-hot { background: #dfe3ff; }
+.raci-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-weight: 700;
+  font-size: 13px;
+  flex: none;
+}
+.raci-U { background: #2c46e0; color: #fff; }
+.raci-A { background: #1e1e4f; color: #fff; }
+.raci-R { background: #7c84de; color: #1e1e4f; }
+.raci-C { background: #fbd1ba; color: #7a3d1c; }
