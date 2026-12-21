@@ -1,5 +1,6 @@
 // Иконки меню — простые SVG без отдельной библиотеки.
 const paths: Record<string, string> = {
+  sales: "M4 20h16M7 16v-4M12 16V7M17 16v-7",
   dashboard: "M3 3h7v7H3zM14 3h7v4h-7zM14 10h7v11h-7zM3 13h7v8H3z",
   workspace: "M3 7h18v13H3zM8 7V4h8v3M3 12h18",
   tasks: "M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2",
