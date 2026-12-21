@@ -105,6 +105,7 @@ export default function App() {
         {link("/my-tasks", "Мои задачи", "tasks")}
         {link("/tiers", "Доска тиров", "tiers")}
         {link("/projects", "Реестр проектов", "projects")}
+        {link("/regulations", "Регламенты", "regulations")}
         {(user?.is_staff || user?.role === "dev_director") && link("/admin/priority", "Приоритет проектов", "projects")}
         {(hasPerm(user, "catalog_edit") || hasPerm(user, "users_admin") || hasPerm(user, "audit")) && (
           <>
