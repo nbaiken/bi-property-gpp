@@ -40,6 +40,7 @@ import { Overview } from "../components/project/Overview";
 import { ECONOMY, Stub } from "../components/project/Stub";
 import { FinModel, useFemSrc } from "../components/project/FinModel";
 import { FemSection } from "../components/project/FemSections";
+import { phaseRows, ProjectDeckButtons } from "../components/project/ProjectDeck";
 
 const SECTIONS = [
   { group: "Проект", items: [{ key: "overview", label: "Обзор" }, { key: "gpr", label: "ГПР" }, { key: "gantt", label: "График и КТ" }] },
@@ -254,12 +255,7 @@ export default function ProjectPage() {
   });
 
   // строки Gantt: группы фаз
-  const groups = p.roadmap.segments.map((s, i) => ({
-    id: i, label: s.group, segments: [{ color: s.color, label: s.group, base: s.base, forecast: s.forecast }],
-    marks: p.roadmap.milestones.filter((m) => p.tasks.some((t) => t.milestone_code === m.code &&
-      p.phases.find((ph) => ph.id === t.phase)?.group === s.group))
-      .map((m) => ({ label: `${m.code} ${m.name}`, base: m.base, forecast: m.forecast, done: m.done })),
-  }));
+  const groups = phaseRows(p);
 
   return (
     <Stack>
@@ -279,6 +275,7 @@ export default function ProjectPage() {
           </Text>
         </div>
         <Group gap="xs">
+          <ProjectDeckButtons p={p} femSrc={femSrc} />
           {p.can.approve && <Button onClick={() => modals.openConfirmModal({
             title: "Утвердить график?",
             children: <Text size="sm">План зафиксируется. Дальше менеджеры меняют только прогноз и факт, план — владелец или директор с причиной.</Text>,

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Card, Group, Loader, SegmentedControl, Select, SimpleGrid, Stack, Switch, Text, Title } from "@mantine/core";
+import { Badge, Box, Card, Group, Loader, SegmentedControl, Select, SimpleGrid, Stack, Switch, Table, Text, Title } from "@mantine/core";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth/AuthContext";
@@ -10,6 +10,7 @@ import { fmtDate } from "../lib";
 import type { City, Health } from "../types";
 import { brand } from "../theme";
 import { heroStyle } from "../brand/assets";
+import { chunk, DeckButtons, part, type Slide } from "../export/Deck";
 
 const BADGE: Record<Health, { bg: string; color: string }> = {
   ok: { bg: "#E7F6EE", color: "#2FA36B" },
@@ -53,6 +54,79 @@ function Kpi({ label, value, note, color }: { label: string; value: React.ReactN
   );
 }
 
+const NOWRAP = { whiteSpace: "nowrap" } as const;
+
+/** Слайды дашборда с текущими фильтрами: обложка с KPI, дорожные карты, сводная таблица. */
+function dashboardSlides({ rows, kpis, filters, mode }: { rows: DashProject[]; kpis: React.ReactNode; filters: string; mode: GanttMode }): Slide[] {
+  const out: Slide[] = [{
+    title: "Портфель BI Property", cover: true,
+    body: (
+      <Stack h="100%" gap="lg" p={36}>
+        <Card p={36} style={{ ...heroStyle(0), flex: 1, borderRadius: 20 }}>
+          <Text size="md" fw={600} tt="uppercase" opacity={0.8}>Daily Management</Text>
+          <Title order={1} c="white" fz={56}>Портфель BI Property</Title>
+          <Text fz="xl" opacity={0.9}>Проектов: {rows.length} · данные на {fmtDate(new Date().toISOString())}</Text>
+          {filters && <Text fz="md" opacity={0.85}>Фильтр: {filters}</Text>}
+        </Card>
+        {kpis}
+        <Text size="xs" c="dimmed">Отставание проекта — сдвиг ключевой вехи (ввод / старт продаж) от плана в календарных днях; минус — опережение. gpp.biproperty.kz</Text>
+      </Stack>
+    ),
+  }];
+  const roadmap = (title: string, ps: DashProject[], marksLabel: string) => {
+    const parts = chunk(ps, 9);
+    parts.forEach((rs, i) => out.push({
+      title: part(title, i, parts.length),
+      body: (
+        <Card>
+          <GanttLegend groups={rs.flatMap((p) => p.segments)} mode={mode} marksLabel={marksLabel} statuses={LEGEND_STATUSES} />
+          <Gantt rows={rs.map(toRow)} mode={mode} labelWidth={240} />
+        </Card>
+      ),
+    }));
+  };
+  const smr = rows.filter((p) => p.stage === "construction");
+  if (smr.length) roadmap("Дорожная карта: проекты в стадии СМР", smr, "Старт продаж / ввод");
+  const persp = rows.filter((p) => p.stage !== "construction");
+  [...new Set(persp.map((p) => p.city))].sort((a, b) => a.localeCompare(b, "ru"))
+    .forEach((c) => roadmap(`Перспективные проекты · ${c}`, persp.filter((p) => p.city === c), "Старт продаж / ввод"));
+
+  const parts = chunk(rows, 12);
+  parts.forEach((rs, i) => out.push({
+    title: part("Сводка по проектам", i, parts.length),
+    body: (
+      <Card padding="sm">
+        <Table fz="xs" verticalSpacing={7}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Проект</Table.Th><Table.Th>Город</Table.Th><Table.Th>Тип</Table.Th><Table.Th>Стадия</Table.Th>
+              <Table.Th>Ключевая веха</Table.Th><Table.Th>План</Table.Th><Table.Th>Прогноз</Table.Th><Table.Th>Срок ГПП</Table.Th>
+              <Table.Th ta="right">ГПР</Table.Th><Table.Th>Статус</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {rs.map((p) => (
+              <Table.Tr key={p.id}>
+                <Table.Td fw={600} style={{ whiteSpace: "normal" }}>{p.is_priority ? "★ " : ""}{p.name}</Table.Td>
+                <Table.Td>{p.city}</Table.Td>
+                <Table.Td>{p.type}</Table.Td>
+                <Table.Td>{p.stage === "construction" ? "СМР" : "Перспективный"}</Table.Td>
+                <Table.Td style={NOWRAP}>{p.key_milestone ?? "—"}</Table.Td>
+                <Table.Td>{fmtDate(p.key_base)}</Table.Td>
+                <Table.Td>{fmtDate(p.key_forecast)}</Table.Td>
+                <Table.Td>{fmtDate(p.gpp_deadline)}</Table.Td>
+                <Table.Td ta="right">{p.tasks_done}/{p.tasks_total}</Table.Td>
+                <Table.Td><Badge variant="light" style={{ background: BADGE[p.health].bg, color: BADGE[p.health].color }}>{badgeText(p)}</Badge></Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Card>
+    ),
+  }));
+  return out;
+}
+
 export default function DashboardPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -92,13 +166,33 @@ export default function DashboardPage() {
   const area = (ps: DashProject[]) => (ps.reduce((s, p) => s + Number(p.area_m2 || 0), 0) / 1000).toFixed(1).replace(".", ",");
   const byType = (t: string) => kpiRows.filter((p) => p.type === t);
   const smr = kpiRows.filter((p) => p.stage === "construction");
+  const kpiGrid = (
+    <SimpleGrid cols={{ base: 2, sm: 3, lg: 6 }}>
+      <Kpi label="Проектов" value={kpiRows.length} note={`${area(kpiRows)} тыс. м²`} />
+      <Kpi label="Продажа" value={byType("Продажа").length} note={`${area(byType("Продажа"))} тыс. м²`} />
+      <Kpi label="Asset" value={byType("Asset").length} note={`${area(byType("Asset"))} тыс. м²`} />
+      <Kpi label="CI" value={byType("CI").length} note={`${area(byType("CI"))} тыс. м²`} />
+      <Kpi label="В графике" value={kpiRows.filter((p) => p.health === "ok").length} color="teal" />
+      <Kpi label="Отстают" value={kpiRows.filter((p) => p.health === "late" || p.health === "over").length} color="red"
+        note={`за срок ГПП: ${kpiRows.filter((p) => p.health === "over").length}`} />
+    </SimpleGrid>
+  );
+  const dirName = dir ? all.find((p) => String(p.directorate_id) === dir)?.directorate : null;
+  const ownerName = owner ? all.find((p) => String(p.owner_id) === owner)?.owner : null;
+  const filters = [dirName, type, ownerName, stage === "prospect" ? "перспективные" : stage === "construction" ? "строительство" : null,
+    prio ? "только приоритетные" : null, city !== "all" ? city : null].filter(Boolean).join(" · ");
+  // колода строится при каждой отрисовке, но это только описание слайдов — рисуются они по кнопке
+  const slides = dashboardSlides({ rows: kpiRows, kpis: kpiGrid, filters, mode });
 
   return (
     <Stack>
-      <Card p="xl" style={heroStyle(200)}>
+      <Card p="xl" style={{ ...heroStyle(200), position: "relative" }}>
         <Text size="xs" fw={600} tt="uppercase" opacity={0.8}>Daily Management</Text>
         <Title order={1} c="white">Портфель BI Property</Title>
         <Text opacity={0.85}>Проектов: {kpiRows.length} из {all.length} · данные на {fmtDate(new Date().toISOString())}</Text>
+        <Box visibleFrom="sm" style={{ position: "absolute", top: 16, right: 16 }}>
+          <DeckButtons slides={slides} deck="Портфель BI Property" file="ГПП — Дашборд" variant="white" />
+        </Box>
       </Card>
 
       <Group gap="sm" wrap="wrap">
@@ -109,15 +203,7 @@ export default function DashboardPage() {
         <Switch label="Только приоритетные ★" checked={prio} onChange={(e) => set("prio", e.currentTarget.checked ? "1" : null)} />
       </Group>
 
-      <SimpleGrid cols={{ base: 2, sm: 3, lg: 6 }}>
-        <Kpi label="Проектов" value={kpiRows.length} note={`${area(kpiRows)} тыс. м²`} />
-        <Kpi label="Продажа" value={byType("Продажа").length} note={`${area(byType("Продажа"))} тыс. м²`} />
-        <Kpi label="Asset" value={byType("Asset").length} note={`${area(byType("Asset"))} тыс. м²`} />
-        <Kpi label="CI" value={byType("CI").length} note={`${area(byType("CI"))} тыс. м²`} />
-        <Kpi label="В графике" value={kpiRows.filter((p) => p.health === "ok").length} color="teal" />
-        <Kpi label="Отстают" value={kpiRows.filter((p) => p.health === "late" || p.health === "over").length} color="red"
-          note={`за срок ГПП: ${kpiRows.filter((p) => p.health === "over").length}`} />
-      </SimpleGrid>
+      {kpiGrid}
 
       {smr.length > 0 && (
         <Card>

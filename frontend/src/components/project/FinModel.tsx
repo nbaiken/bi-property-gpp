@@ -76,7 +76,7 @@ export function Kpi({ cap, value }: { cap: string; value: string }) {
   );
 }
 
-function Split({ title, total, items, color }: { title: string; total: number; items: FemItem[]; color: string }) {
+export function Split({ title, total, items, color }: { title: string; total: number; items: FemItem[]; color: string }) {
   return (
     <Card>
       <Group justify="space-between" mb="sm"><Cap>{title}</Cap><Text fw={700}>{money(total)}</Text></Group>
@@ -156,7 +156,7 @@ function StepTip({ active, payload, per, cf }: { active?: boolean; payload?: { p
 }
 
 /** Водопад денежного потока по периодам (одинаковый вид для всех проектов). */
-function CashFlow({ cf }: { cf: Fem["cashflow"] }) {
+export function CashFlow({ cf, height = 260 }: { cf: Fem["cashflow"]; height?: number }) {
   const data = steps(cf);
   const per = cf.period === "year" ? "год" : "квартал";
   const legend = [{ k: "up", t: "Поступления" }, { k: "down", t: "Расходы" }, { k: "total", t: "Итого" }] as const;
@@ -173,7 +173,7 @@ function CashFlow({ cf }: { cf: Fem["cashflow"] }) {
           ))}
         </Group>
       </Group>
-      <div style={{ height: 260, marginTop: 12 }} role="img" aria-label="Денежный поток проекта, водопад">
+      <div style={{ height, marginTop: 12 }} role="img" aria-label="Денежный поток проекта, водопад">
         <ResponsiveContainer>
           <ComposedChart data={data} margin={{ top: 16, right: 8, left: 8, bottom: 0 }}>
             <CartesianGrid vertical={false} stroke="#eceef2" />
@@ -188,6 +188,31 @@ function CashFlow({ cf }: { cf: Fem["cashflow"] }) {
           </ComposedChart>
         </ResponsiveContainer>
       </div>
+    </Card>
+  );
+}
+
+/** Шапка финмодели: название, сценарий и четыре главных показателя. */
+export function FinHead({ fem }: { fem: Fem }) {
+  const k = fem.kpi;
+  const area = [fem.gba ? `GBA ${money(fem.gba)} м²` : "", fem.gla ? `GLA ${money(fem.gla)} м²` : ""].filter(Boolean);
+  return (
+    <Card>
+      <Group justify="space-between" align="flex-start" wrap="nowrap">
+        <div>
+          <Title order={4}>{fem.title}</Title>
+          <Text size="sm" c="dimmed">{[fem.scenario, "млн ₸", ...area, `обновлено ${fem.updated}`].join(" · ")}</Text>
+        </div>
+        {fem.checks_ok === true && <Badge variant="light" color="teal" style={{ flexShrink: 0 }}>✓ Проверки OK</Badge>}
+        {fem.checks_ok === false && <Badge variant="light" color="red" style={{ flexShrink: 0 }}>Проверки модели не пройдены</Badge>}
+      </Group>
+      {/* порядок плиток задан владельцем: выручка и прибыль, затем IRR и NPV */}
+      <SimpleGrid cols={{ base: 2, md: 4 }} mt="md">
+        <Kpi cap={k.revenue_label ?? "Выручка от продаж"} value={money(k.revenue)} />
+        <Kpi cap="Чистая прибыль · ROS" value={`${money(k.net_profit)} · ${pct(k.ros)}`} />
+        <Kpi cap={k.irr_label ?? "IRR проекта"} value={pct(k.irr)} />
+        <Kpi cap={k.wacc != null ? `NPV при ставке ${pct(k.wacc)}` : "NPV"} value={money(k.npv)} />
+      </SimpleGrid>
     </Card>
   );
 }
@@ -209,27 +234,9 @@ export function FinModel({ src }: { src: string }) {
   if (error) return <Alert color="red" title="Финмодель">Не удалось загрузить данные ФЭМ ({src}).</Alert>;
   if (!fem) return <Card><Loader size="sm" /></Card>;
 
-  const k = fem.kpi;
-  const area = [fem.gba ? `GBA ${money(fem.gba)} м²` : "", fem.gla ? `GLA ${money(fem.gla)} м²` : ""].filter(Boolean);
   return (
     <Stack>
-      <Card>
-        <Group justify="space-between" align="flex-start" wrap="nowrap">
-          <div>
-            <Title order={4}>{fem.title}</Title>
-            <Text size="sm" c="dimmed">{[fem.scenario, "млн ₸", ...area, `обновлено ${fem.updated}`].join(" · ")}</Text>
-          </div>
-          {fem.checks_ok === true && <Badge variant="light" color="teal" style={{ flexShrink: 0 }}>✓ Проверки OK</Badge>}
-          {fem.checks_ok === false && <Badge variant="light" color="red" style={{ flexShrink: 0 }}>Проверки модели не пройдены</Badge>}
-        </Group>
-        {/* порядок плиток задан владельцем: выручка и прибыль, затем IRR и NPV */}
-        <SimpleGrid cols={{ base: 2, md: 4 }} mt="md">
-          <Kpi cap={k.revenue_label ?? "Выручка от продаж"} value={money(k.revenue)} />
-          <Kpi cap="Чистая прибыль · ROS" value={`${money(k.net_profit)} · ${pct(k.ros)}`} />
-          <Kpi cap={k.irr_label ?? "IRR проекта"} value={pct(k.irr)} />
-          <Kpi cap={k.wacc != null ? `NPV при ставке ${pct(k.wacc)}` : "NPV"} value={money(k.npv)} />
-        </SimpleGrid>
-      </Card>
+      <FinHead fem={fem} />
       <SimpleGrid cols={{ base: 1, md: 2 }}>
         <Split title="Источники" total={fem.sources.total} items={fem.sources.items} color="#1D9E75" />
         <Split title="Использование" total={fem.uses.total} items={fem.uses.items} color="#878787" />
