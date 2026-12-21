@@ -7,17 +7,18 @@ import {
   Button,
   Card,
   FileButton,
+  Flex,
   Grid,
   Group,
-  Image,
   Loader,
   Menu,
   MultiSelect,
+  NavLink,
+  Select,
   SegmentedControl,
   SimpleGrid,
   Stack,
   Table,
-  Tabs,
   Text,
   TextInput,
   Textarea,
@@ -26,7 +27,7 @@ import {
 } from "@mantine/core";
 import { DateInput } from "@mantine/dates";
 import { modals } from "@mantine/modals";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth/AuthContext";
 import { Gantt, GanttLegend, type GanttMode } from "../components/Gantt";
@@ -35,6 +36,15 @@ import { TaskTable } from "../components/TaskTable";
 import { TaskGantt } from "../components/TaskGantt";
 import { fmtDate, fmtDateTime, iso, STAGE, STATUS } from "../lib";
 import type { Change, ProjectDetail } from "../types";
+import { Overview } from "../components/project/Overview";
+import { ECONOMY, Stub } from "../components/project/Stub";
+
+const SECTIONS = [
+  { group: "Проект", items: [{ key: "overview", label: "Обзор" }, { key: "gpr", label: "ГПР" }, { key: "gantt", label: "График и КТ" }] },
+  { group: "Экономика", items: ECONOMY.map((e) => ({ key: e.key as string, label: e.title as string })) },
+  { group: "Прочее", items: [{ key: "files", label: "Документы" }, { key: "comments", label: "Комментарии" }, { key: "history", label: "История" }] },
+];
+const SECTION_KEYS = new Set(SECTIONS.flatMap((g) => g.items.map((i) => i.key)));
 
 interface Attachment { id: number; name: string; size: number; uploaded_by_name: string | null; created_at: string }
 interface CommentT { id: number; task: number | null; task_name: string | null; text: string; author_name: string | null; created_at: string }
@@ -48,8 +58,7 @@ function Kv({ k, v, c }: { k: string; v: React.ReactNode; c?: string }) {
   );
 }
 
-function Passport({ p, reload }: { p: ProjectDetail; reload: () => void }) {
-  const [photo, setPhoto] = useState<string | null>(null);
+export function Passport({ p, reload }: { p: ProjectDetail; reload: () => void }) {
   const [edit, setEdit] = useState(false);
   const [vals, setVals] = useState<Record<string, string>>(p.passport);
   const [plan, setPlan] = useState(p.action_plan);
@@ -57,11 +66,6 @@ function Passport({ p, reload }: { p: ProjectDetail; reload: () => void }) {
   const [managers, setManagers] = useState<string[]>(p.managers.map((m) => String(m.id)));
   const [owner, setOwner] = useState<number | null>(p.owner_id);
   const people = usePeople();
-  useEffect(() => {
-    let url: string | null = null;
-    if (p.has_photo) api.blobUrl(`/projects/${p.id}/photo/`).then((u) => setPhoto((url = u)));
-    return () => { if (url) URL.revokeObjectURL(url); };
-  }, [p.id, p.has_photo]);
   const save = async () => {
     try {
       const body: Record<string, unknown> = { passport: vals, action_plan: plan, managers: managers.map(Number) };
@@ -77,62 +81,43 @@ function Passport({ p, reload }: { p: ProjectDetail; reload: () => void }) {
   };
   const blocks = [...new Set(p.passport_fields.map((f) => f.block))];
   return (
-    <Grid>
-      <Grid.Col span={{ base: 12, md: 4 }}>
-        <Card p={0} h="100%" mih={220} style={{ overflow: "hidden" }}>
-          {photo ? <Image src={photo} alt={`Площадка ${p.name}`} h="100%" fit="cover" /> : (
-            <Stack align="center" justify="center" h={220} c="dimmed"><Text size="sm">Фото площадки нет</Text></Stack>
-          )}
-          {p.can.work && (
-            <FileButton accept="image/*" onChange={async (f) => {
-              if (!f) return;
-              try { await api.upload(`/projects/${p.id}/photo/`, f); reload(); } catch (e) { notifyError(e); }
-            }}>
-              {(props) => <Button {...props} size="xs" variant="white" pos="absolute" m="xs">Загрузить фото</Button>}
-            </FileButton>
-          )}
-        </Card>
-      </Grid.Col>
-      <Grid.Col span={{ base: 12, md: 8 }}>
-        <Card>
-          <Group justify="space-between" mb="sm">
-            <Title order={5}>Паспорт проекта</Title>
-            {p.can.edit && (edit
-              ? <Group gap="xs"><Button size="xs" variant="default" onClick={() => setEdit(false)}>Отмена</Button><Button size="xs" onClick={save}>Сохранить</Button></Group>
-              : <Button size="xs" variant="light" onClick={() => setEdit(true)}>Редактировать</Button>)}
-          </Group>
-          <SimpleGrid cols={{ base: 1, sm: 3 }} mb="md">
-            <Kv k="Город · управление" v={`${p.city} · ${p.directorate}`} />
-            <Kv k="Старт проекта" v={fmtDate(p.start_date)} />
-            {edit && p.can.manage
-              ? <DateInput size="xs" label="Срок ГПП" valueFormat="DD.MM.YYYY" clearable value={gpp} onChange={setGpp} />
-              : <Kv k="Срок ГПП" v={fmtDate(p.gpp_deadline)} />}
-            <Kv k={`Ключевая веха (${p.key_milestone ?? "—"})`} v={`${fmtDate(p.key_base)} → ${fmtDate(p.key_forecast)}`}
-              c={p.gpp_over_days && p.gpp_over_days > 0 ? "red" : undefined} />
-            {edit && p.can.manage
-              ? <PersonSelect size="xs" label="Владелец" owners value={owner} onChange={setOwner} />
-              : <Kv k="Владелец" v={p.owner} />}
-            {edit
-              ? <MultiSelect size="xs" label="Менеджеры" searchable data={people.map((x) => ({ value: String(x.id), label: x.name }))} value={managers} onChange={setManagers} />
-              : <Kv k="Менеджеры" v={p.managers.map((m) => m.name).join(", ") || "—"} />}
+    <Card>
+      <Group justify="space-between" mb="sm">
+        <Text size="xs" fw={700} tt="uppercase" c="dimmed">Паспорт проекта</Text>
+        {p.can.edit && (edit
+          ? <Group gap="xs"><Button size="xs" variant="default" onClick={() => setEdit(false)}>Отмена</Button><Button size="xs" onClick={save}>Сохранить</Button></Group>
+          : <Button size="xs" variant="light" onClick={() => setEdit(true)}>Редактировать</Button>)}
+      </Group>
+      <SimpleGrid cols={{ base: 1, sm: 3 }} mb="md">
+        <Kv k="Город · управление" v={`${p.city} · ${p.directorate}`} />
+        <Kv k="Старт проекта" v={fmtDate(p.start_date)} />
+        {edit && p.can.manage
+          ? <DateInput size="xs" label="Срок ГПП" valueFormat="DD.MM.YYYY" clearable value={gpp} onChange={setGpp} />
+          : <Kv k="Срок ГПП" v={fmtDate(p.gpp_deadline)} />}
+        <Kv k={`Ключевая веха (${p.key_milestone ?? "—"})`} v={`${fmtDate(p.key_base)} → ${fmtDate(p.key_forecast)}`}
+          c={p.gpp_over_days && p.gpp_over_days > 0 ? "red" : undefined} />
+        {edit && p.can.manage
+          ? <PersonSelect size="xs" label="Владелец" owners value={owner} onChange={setOwner} />
+          : <Kv k="Владелец" v={p.owner} />}
+        {edit
+          ? <MultiSelect size="xs" label="Менеджеры" searchable data={people.map((x) => ({ value: String(x.id), label: x.name }))} value={managers} onChange={setManagers} />
+          : <Kv k="Менеджеры" v={p.managers.map((m) => m.name).join(", ") || "—"} />}
+      </SimpleGrid>
+      {blocks.map((b) => (
+        <div key={b}>
+          <Text size="xs" fw={700} tt="uppercase" c="dimmed" mt="sm" mb={4}>{b}</Text>
+          <SimpleGrid cols={{ base: 1, sm: 3 }}>
+            {p.passport_fields.filter((f) => f.block === b).map((f) => edit
+              ? <TextInput key={f.id} size="xs" label={f.label} required={f.required} value={vals[f.id] ?? ""}
+                  onChange={(e) => setVals({ ...vals, [f.id]: e.currentTarget.value })} />
+              : <Kv key={f.id} k={f.label} v={p.passport[f.id] || "—"} />)}
           </SimpleGrid>
-          {blocks.map((b) => (
-            <div key={b}>
-              <Text size="xs" fw={700} tt="uppercase" c="dimmed" mt="sm" mb={4}>{b}</Text>
-              <SimpleGrid cols={{ base: 1, sm: 3 }}>
-                {p.passport_fields.filter((f) => f.block === b).map((f) => edit
-                  ? <TextInput key={f.id} size="xs" label={f.label} required={f.required} value={vals[f.id] ?? ""}
-                      onChange={(e) => setVals({ ...vals, [f.id]: e.currentTarget.value })} />
-                  : <Kv key={f.id} k={f.label} v={p.passport[f.id] || "—"} />)}
-              </SimpleGrid>
-            </div>
-          ))}
-          <Text size="xs" fw={700} tt="uppercase" c="dimmed" mt="md" mb={4}>Action Plan</Text>
-          {edit ? <Textarea autosize minRows={3} value={plan} onChange={(e) => setPlan(e.currentTarget.value)} />
-            : <Text size="sm" style={{ whiteSpace: "pre-line" }}>{p.action_plan || "—"}</Text>}
-        </Card>
-      </Grid.Col>
-    </Grid>
+        </div>
+      ))}
+      <Text size="xs" fw={700} tt="uppercase" c="dimmed" mt="md" mb={4}>Action Plan</Text>
+      {edit ? <Textarea autosize minRows={3} value={plan} onChange={(e) => setPlan(e.currentTarget.value)} />
+        : <Text size="sm" style={{ whiteSpace: "pre-line" }}>{p.action_plan || "—"}</Text>}
+    </Card>
   );
 }
 
@@ -244,7 +229,14 @@ export default function ProjectPage() {
   const navigate = useNavigate();
   const [p, setP] = useState<ProjectDetail | null>(null);
   const [mode, setMode] = useState<GanttMode>("both");
-  const [tab, setTab] = useState<string | null>("gpr");
+  // раздел живёт в адресе (?s=gpr) — «Назад» и ссылка на проект возвращают в тот же раздел
+  const [q, setQ] = useSearchParams();
+  const section = SECTION_KEYS.has(q.get("s") ?? "") ? q.get("s")! : "overview";
+  const go = (s: string) => setQ((prev) => {
+    const n = new URLSearchParams(prev);
+    if (s === "overview") n.delete("s"); else n.set("s", s);
+    return n;
+  });
   const [view, setView] = useState<"phases" | "tasks">("phases");
   const load = useCallback(() => api.get<ProjectDetail>(`/projects/${id}/`).then(setP).catch(notifyError), [id]);
   useEffect(() => { load(); }, [load]);
@@ -318,37 +310,51 @@ export default function ProjectPage() {
         </Alert>
       )}
 
-      <Tabs value={tab} onChange={setTab} keepMounted={false}>
-        <Tabs.List>
-          <Tabs.Tab value="gpr">ГПР</Tabs.Tab>
-          <Tabs.Tab value="gantt">График</Tabs.Tab>
-          <Tabs.Tab value="passport">Паспорт</Tabs.Tab>
-          <Tabs.Tab value="files">Документы</Tabs.Tab>
-          <Tabs.Tab value="comments">Комментарии</Tabs.Tab>
-          <Tabs.Tab value="history">История</Tabs.Tab>
-        </Tabs.List>
-        <Tabs.Panel value="gpr" pt="md"><Card><TaskTable project={p} userId={user.id} onChanged={load} /></Card></Tabs.Panel>
-        <Tabs.Panel value="gantt" pt="md">
-          <Card>
-            <Group gap="sm" mb="sm">
-              <SegmentedControl size="xs" value={view} onChange={(v) => setView(v as "phases" | "tasks")}
-                data={[{ value: "phases", label: "По фазам" }, { value: "tasks", label: "Гант по задачам" }]} />
-              {view === "phases" && <SegmentedControl size="xs" value={mode} onChange={(v) => setMode(v as GanttMode)}
-                data={[{ value: "both", label: "План и прогноз" }, { value: "plan", label: "Только план" }, { value: "fc", label: "Только прогноз" }]} />}
-            </Group>
-            {view === "phases" ? (
-              <>
-                <GanttLegend groups={p.roadmap.segments} mode={mode} marksLabel="Ключевые вехи" />
-                <Gantt rows={groups} mode={mode} labelWidth={200} />
-              </>
-            ) : <TaskGantt tasks={p.tasks} phases={p.phases} critical={p.critical} showCritical={p.schedule_version === 2} onChanged={load} />}
+      <Flex gap="lg" align={{ base: "stretch", md: "flex-start" }} direction={{ base: "column", md: "row" }}>
+        <div>
+          <Select hiddenFrom="md" value={section} onChange={(v) => v && go(v)} allowDeselect={false}
+            data={SECTIONS.map((g) => ({ group: g.group, items: g.items.map((i) => ({ value: i.key, label: i.label })) }))} />
+          <Card visibleFrom="md" w={220} p="xs" style={{ position: "sticky", top: 76 }}>
+            {SECTIONS.map((g) => (
+              <div key={g.group}>
+                <Text size="xs" fw={700} tt="uppercase" c="dimmed" px="sm" mt={g.group === SECTIONS[0].group ? 4 : "sm"} mb={4}>{g.group}</Text>
+                {g.items.map((i) => (
+                  <NavLink key={i.key} label={i.label} active={section === i.key} onClick={() => go(i.key)} style={{ borderRadius: 10 }}
+                    fw={section === i.key ? 700 : 500} rightSection={i.key === "gpr" ? <Text size="xs" c="dimmed" fw={600}>{p.tasks_done}/{p.tasks_total}</Text>
+                      : ECONOMY.some((e) => e.key === i.key) ? <Badge size="xs" variant="light" color="peach">скоро</Badge> : null} />
+                ))}
+              </div>
+            ))}
           </Card>
-        </Tabs.Panel>
-        <Tabs.Panel value="passport" pt="md"><Passport p={p} reload={load} /></Tabs.Panel>
-        <Tabs.Panel value="files" pt="md"><Files p={p} /></Tabs.Panel>
-        <Tabs.Panel value="comments" pt="md"><Comments p={p} /></Tabs.Panel>
-        <Tabs.Panel value="history" pt="md"><History p={p} /></Tabs.Panel>
-      </Tabs>
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          {section === "overview" && (
+            <Overview p={p} userId={user.id} go={go} onProject={setP} onPhotos={(photos) => setP({ ...p, photos })}
+              passport={<Passport key={p.id} p={p} reload={load} />} />
+          )}
+          {section === "gpr" && <Card><TaskTable project={p} userId={user.id} onChanged={load} /></Card>}
+          {section === "gantt" && (
+            <Card>
+              <Group gap="sm" mb="sm">
+                <SegmentedControl size="xs" value={view} onChange={(v) => setView(v as "phases" | "tasks")}
+                  data={[{ value: "phases", label: "По фазам" }, { value: "tasks", label: "Гант по задачам" }]} />
+                {view === "phases" && <SegmentedControl size="xs" value={mode} onChange={(v) => setMode(v as GanttMode)}
+                  data={[{ value: "both", label: "План и прогноз" }, { value: "plan", label: "Только план" }, { value: "fc", label: "Только прогноз" }]} />}
+              </Group>
+              {view === "phases" ? (
+                <>
+                  <GanttLegend groups={p.roadmap.segments} mode={mode} marksLabel="Ключевые вехи" />
+                  <Gantt rows={groups} mode={mode} labelWidth={200} />
+                </>
+              ) : <TaskGantt tasks={p.tasks} phases={p.phases} critical={p.critical} showCritical={p.schedule_version === 2} onChanged={load} />}
+            </Card>
+          )}
+          {ECONOMY.some((e) => e.key === section) && <Stub section={section} />}
+          {section === "files" && <Files p={p} />}
+          {section === "comments" && <Comments p={p} />}
+          {section === "history" && <History p={p} />}
+        </div>
+      </Flex>
     </Stack>
   );
 }

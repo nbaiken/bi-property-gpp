@@ -13,6 +13,7 @@ from .catalogs import (  # noqa: F401
 )
 from .projects import (  # noqa: F401
     AttachmentViewSet,
+    ProjectPhotoViewSet,
     ProjectViewSet,
     _project_detail,
     task_annotations,

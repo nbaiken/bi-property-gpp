@@ -233,6 +233,12 @@ export const api = {
     const res = await apiFetch(`/api${path}`, { method: "POST", body: fd });
     return res.status === 204 ? (null as T) : asJson<T>(res);
   },
+  /** Несколько файлов в одном запросе (поле file повторяется). */
+  uploadMany: async <T>(path: string, files: File[]) => {
+    const fd = new FormData();
+    files.forEach((f) => fd.append("file", f));
+    return asJson<T>(await apiFetch(`/api${path}`, { method: "POST", body: fd }));
+  },
   /** Скачать файл с авторизацией и отдать браузеру. */
   download: async (path: string, name: string) => {
     const res = await apiFetch(`/api${path}`);

@@ -269,7 +269,11 @@ class Project(models.Model):
     )
     passport = models.JSONField(default=dict, blank=True)
     action_plan = models.TextField(blank=True)
+    # устаревшее одиночное фото: перенесено в ProjectPhoto (0016), поле оставлено ради отката
     photo = models.FileField(upload_to="photos/", null=True, blank=True)
+    latitude = models.DecimalField("Широта", max_digits=9, decimal_places=6, null=True, blank=True)
+    longitude = models.DecimalField("Долгота", max_digits=9, decimal_places=6, null=True, blank=True)
+    address = models.CharField("Адрес", max_length=255, blank=True)
     approved_at = models.DateTimeField(null=True, blank=True)
     imported = models.BooleanField(default=False)
     created_by = models.ForeignKey(
@@ -412,6 +416,21 @@ class Attachment(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class ProjectPhoto(models.Model):
+    """Фото площадки. Обложка — первое по order."""
+
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="photos")
+    file = models.FileField(upload_to="photos/%Y/%m/")
+    caption = models.CharField(max_length=255, blank=True)
+    taken_at = models.DateField(null=True, blank=True)
+    order = models.IntegerField(default=0)
+    uploaded_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["order", "id"]
 
 
 class ChangeLog(models.Model):

@@ -78,7 +78,6 @@ def project_row(p, tasks):
         "late": sum(1 for t in open_ if t.delay_days > 0),
         "area_m2": p.area_m2,
         "volume_bn": p.volume_bn,
-        "has_photo": bool(p.photo),
     }
 
 

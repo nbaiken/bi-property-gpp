@@ -214,7 +214,6 @@ export interface ProjectRow {
   late: number;
   area_m2: string | null;
   volume_bn: string | null;
-  has_photo: boolean;
 }
 
 export interface Segment {
@@ -247,12 +246,26 @@ export interface Phase {
   order: number;
 }
 
+export interface ProjectPhoto {
+  id: number;
+  caption: string;
+  taken_at: string | null;
+  order: number;
+  uploaded_by: number | null;
+  uploaded_by_name: string | null;
+  created_at: string;
+}
+
 export interface ProjectDetail extends ProjectRow {
   city_id: number;
   type_key_milestone: number | null;
   managers: Person[];
   passport: Record<string, string>;
   action_plan: string;
+  latitude: string | null;
+  longitude: string | null;
+  address: string;
+  photos: ProjectPhoto[];
   imported: boolean;
   approved_at: string | null;
   template: number | null;
