@@ -3,6 +3,15 @@
 Guidance for AI coding agents working in this repository. Keep changes
 consistent with the patterns described here.
 
+## Team workflow
+
+- Working branch is **`feature/gpp-tool`** (`main` is still the bare template).
+  Branch from a fresh `feature/gpp-tool` and open PRs **into `feature/gpp-tool`**.
+  The repo owner (`nbaiken`) decides what merges and what ships.
+- Onboarding, current status, open work and deploy rules for people joining
+  the project: [docs/ONBOARDING.md](docs/ONBOARDING.md). Update it in the same
+  PR when you change something it describes.
+
 ## Overview
 
 BI Property project-management tool (templates → auto-scheduled projects,
@@ -126,6 +135,7 @@ uses the defaults. The backend entrypoint runs migrate, `seed`, `ensure_bucket`,
 
 ## Gotchas
 
+- Never create file names that differ only by letter case (Windows checkouts).
 - Windows checkout: keep LF line endings (`.gitattributes`). A CRLF
   `backend/entrypoint.sh` fails with "no such file or directory". When editing
   files from Python on Windows, write with `newline="\n"`.
@@ -155,7 +165,9 @@ docker compose -p monorepo-main exec -T frontend npx vite build               # 
 
 ## Deploying to production
 
-Only when the user explicitly says so. One command from the repo root (Git Bash):
+Only when the user explicitly says so, one person at a time, from a clean,
+up-to-date `feature/gpp-tool` checkout (the script ships the local working copy,
+not the GitHub branch). One command from the repo root (Git Bash):
 
 ```bash
 scripts/deploy.sh                 # tests + build + ship backend and frontend
