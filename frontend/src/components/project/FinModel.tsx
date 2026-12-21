@@ -19,6 +19,27 @@ export type Fem = {
     labels: string[]; values: number[]; period?: "quarter" | "year"; inflows?: number[]; outflows?: number[];
     breakdown?: { in: CfItem[]; out: CfItem[] }[];
   };
+  budget?: FemBudget;
+  sales?: FemSales;
+};
+
+/** Бюджет по статьям. paid — оплачено (или сумма по графику ФЭМ, см. fact_label) на as_of; null — нет данных. */
+export type FemBudget = {
+  basis: string; fact_kind?: string; fact_label: string; as_of?: string | null;
+  items: { label: string; plan: number; paid: number | null }[];
+  total_plan: number; total_paid: number | null;
+  deviation?: { base_label: string; cur_label: string; items: { label: string; base: number; current: number }[] } | null;
+  notes?: string[];
+};
+
+/** Продажи (mode "sale") или аренда (mode "rent"): что продаём/сдаём и график поступлений. */
+export type FemSales = {
+  mode: "sale" | "rent";
+  items: { label: string; qty: number; unit: string; price: number; amount: number }[];
+  total: number; area: number;
+  schedule: { period: "month" | "year" | "quarter"; labels: string[]; values: number[] };
+  fact: { total: number } | null;
+  notes?: string[];
 };
 type CfItem = { label: string; value: number; capex?: boolean };
 
@@ -40,13 +61,13 @@ export function useFemSrc(projectName: string | undefined): string | null | unde
   return file ? FEM_DIR + encodeURIComponent(file) : null;
 }
 
-const nf = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
-const money = (x: number | null) => (x == null ? "—" : nf.format(x));
-const pct = (x: number | null) => (x == null ? "—" : `${(Math.round(x * 1000) / 10).toLocaleString("ru-RU")}%`);
+export const nf = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
+export const money = (x: number | null) => (x == null ? "—" : nf.format(x));
+export const pct = (x: number | null) => (x == null ? "—" : `${(Math.round(x * 1000) / 10).toLocaleString("ru-RU")}%`);
 
-const Cap = ({ children }: { children: React.ReactNode }) => <Text size="xs" fw={700} tt="uppercase" c="dimmed">{children}</Text>;
+export const Cap = ({ children }: { children: React.ReactNode }) => <Text size="xs" fw={700} tt="uppercase" c="dimmed">{children}</Text>;
 
-function Kpi({ cap, value }: { cap: string; value: string }) {
+export function Kpi({ cap, value }: { cap: string; value: string }) {
   return (
     <Card withBorder bg="gray.0" padding="sm">
       <Cap>{cap}</Cap>

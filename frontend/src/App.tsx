@@ -101,6 +101,7 @@ export default function App() {
 
       <AppShell.Navbar p={collapsed ? 8 : "md"}>
         {link("/", "Дашборд", "dashboard")}
+        {link("/sales-north", "Продажи · Север", "sales")}
         {hasPerm(user, "project_create") && link("/workspace", "Рабочее место", "workspace")}
         {link("/my-tasks", "Мои задачи", "tasks")}
         {link("/tiers", "Доска тиров", "tiers")}

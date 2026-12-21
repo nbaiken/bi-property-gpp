@@ -9,6 +9,7 @@ import { PortfolioRoadmap, type DashProject } from "../components/PortfolioRoadm
 import { fmtDate } from "../lib";
 import type { City, Health } from "../types";
 import { brand } from "../theme";
+import { heroStyle } from "../brand/assets";
 
 const BADGE: Record<Health, { bg: string; color: string }> = {
   ok: { bg: "#E7F6EE", color: "#2FA36B" },
@@ -94,7 +95,7 @@ export default function DashboardPage() {
 
   return (
     <Stack>
-      <Card p="xl" style={{ background: `linear-gradient(110deg, ${brand.navy} 0%, ${brand.indigo} 60%, ${brand.violet} 100%)`, color: "#fff", border: 0 }}>
+      <Card p="xl" style={heroStyle(200)}>
         <Text size="xs" fw={600} tt="uppercase" opacity={0.8}>Daily Management</Text>
         <Title order={1} c="white">Портфель BI Property</Title>
         <Text opacity={0.85}>Проектов: {kpiRows.length} из {all.length} · данные на {fmtDate(new Date().toISOString())}</Text>

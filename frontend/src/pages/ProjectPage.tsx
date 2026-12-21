@@ -39,6 +39,7 @@ import type { Change, ProjectDetail } from "../types";
 import { Overview } from "../components/project/Overview";
 import { ECONOMY, Stub } from "../components/project/Stub";
 import { FinModel, useFemSrc } from "../components/project/FinModel";
+import { FemSection } from "../components/project/FemSections";
 
 const SECTIONS = [
   { group: "Проект", items: [{ key: "overview", label: "Обзор" }, { key: "gpr", label: "ГПР" }, { key: "gantt", label: "График и КТ" }] },
@@ -323,7 +324,7 @@ export default function ProjectPage() {
                 {g.items.map((i) => (
                   <NavLink key={i.key} label={i.label} active={section === i.key} onClick={() => go(i.key)} style={{ borderRadius: 10 }}
                     fw={section === i.key ? 700 : 500} rightSection={i.key === "gpr" ? <Text size="xs" c="dimmed" fw={600}>{p.tasks_done}/{p.tasks_total}</Text>
-                      : ECONOMY.some((e) => e.key === i.key) && !(i.key === "finmodel" && femSrc) ? <Badge size="xs" variant="light" color="peach">скоро</Badge> : null} />
+                      : ECONOMY.some((e) => e.key === i.key) && !femSrc ? <Badge size="xs" variant="light" color="peach">скоро</Badge> : null} />
                 ))}
               </div>
             ))}
@@ -351,8 +352,8 @@ export default function ProjectPage() {
               ) : <TaskGantt tasks={p.tasks} phases={p.phases} critical={p.critical} showCritical={p.schedule_version === 2} onChanged={load} />}
             </Card>
           )}
-          {section === "finmodel" && femSrc
-            ? <FinModel src={femSrc} />
+          {section === "finmodel" && femSrc ? <FinModel src={femSrc} />
+            : (section === "budget" || section === "sales") && femSrc ? <FemSection src={femSrc} section={section} />
             : ECONOMY.some((e) => e.key === section) && <Stub section={section} />}
           {section === "files" && <Files p={p} />}
           {section === "comments" && <Comments p={p} />}

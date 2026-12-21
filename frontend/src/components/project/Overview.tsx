@@ -4,6 +4,7 @@ import type { ProjectDetail, ProjectPhoto, Task } from "../../types";
 import { PhotoGallery } from "./PhotoGallery";
 import { ProjectMap } from "./ProjectMap";
 import { ECONOMY } from "./Stub";
+import { FemMini } from "./FemSections";
 
 const Cap = ({ children }: { children: React.ReactNode }) => <Text size="xs" fw={700} tt="uppercase" c="dimmed">{children}</Text>;
 
@@ -127,8 +128,8 @@ export function Overview({ p, userId, hasFem, passport, go, onProject, onPhotos 
       <SimpleGrid cols={{ base: 1, md: 3 }}>
         {ECONOMY.map((e) => (
           <Card key={e.key} className="clickable" onClick={() => go(e.key)}>
-            <Group justify="space-between" mb={6}><Cap>{e.title}</Cap>{!(e.key === "finmodel" && hasFem) && <Badge size="sm" variant="light" color="peach">скоро</Badge>}</Group>
-            <Text size="sm" c="dimmed">{e.short}</Text>
+            <Group justify="space-between" mb={6}><Cap>{e.title}</Cap>{!hasFem && <Badge size="sm" variant="light" color="peach">скоро</Badge>}</Group>
+            {hasFem ? <FemMini name={p.name} section={e.key} fallback={e.short} /> : <Text size="sm" c="dimmed">{e.short}</Text>}
           </Card>
         ))}
       </SimpleGrid>
