@@ -21,7 +21,7 @@ from django.utils import timezone
 
 from projects.models import (
     BaselineVersion, City, Comment, Function, Milestone, PassportField, Profile, Project,
-    ProjectPhase, ProjectType, Role, Task, TaskLink, Template, TemplateLink, TemplatePhase,
+    ProjectPhase, ProjectPhoto, ProjectType, Role, Task, TaskLink, Template, TemplateLink, TemplatePhase,
     TemplateTask,
 )
 from projects.scheduling import load_calendar
@@ -149,11 +149,11 @@ class Command(BaseCommand):
             ptype.passport_fields.add(f)
             passport[str(f.id)] = x["value"] + (f" ({x['note']})" if x.get("note") else "")
         p.passport, p.action_plan = passport, plan
+        p.save()
         photo = FIX / "photos" / f"{pr['id']}.jpg"
         if photo.exists():
             with photo.open("rb") as fh:
-                p.photo.save(f"{pr['id']}.jpg", File(fh), save=False)
-        p.save()
+                ProjectPhoto.objects.create(project=p, file=File(fh, name=f"{pr['id']}.jpg"))
 
         # фазы
         ph_map = {}

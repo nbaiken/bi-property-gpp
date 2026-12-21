@@ -16,6 +16,7 @@ from .models import (
     PassportField,
     Project,
     ProjectPhase,
+    ProjectPhoto,
     ProjectType,
     Task,
     TaskLink,
@@ -264,7 +265,28 @@ class ProjectWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = Project
         fields = ["name", "city", "owner", "managers", "gpp_deadline", "area_m2",
-                  "volume_bn", "passport", "action_plan"]
+                  "volume_bn", "passport", "action_plan", "latitude", "longitude", "address"]
+
+    def validate(self, data):
+        lat = data.get("latitude", getattr(self.instance, "latitude", None))
+        lng = data.get("longitude", getattr(self.instance, "longitude", None))
+        if (lat is None) != (lng is None):
+            raise serializers.ValidationError("Укажите обе координаты или уберите отметку целиком.")
+        if lat is not None and not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            raise serializers.ValidationError("Координаты вне допустимого диапазона.")
+        return data
+
+
+class ProjectPhotoSerializer(serializers.ModelSerializer):
+    uploaded_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ProjectPhoto
+        fields = ["id", "caption", "taken_at", "order", "uploaded_by", "uploaded_by_name", "created_at"]
+        read_only_fields = ["order", "uploaded_by", "created_at"]
+
+    def get_uploaded_by_name(self, ph):
+        return user_name(ph.uploaded_by)
 
 
 class AttachmentSerializer(serializers.ModelSerializer):

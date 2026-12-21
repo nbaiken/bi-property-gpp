@@ -20,6 +20,7 @@ from ..models import (
     City,
     Comment,
     Project,
+    ProjectPhoto,
     Task,
 )
 from ..serializers import (
@@ -30,6 +31,7 @@ from ..serializers import (
     PassportFieldSerializer,
     PersonSerializer,
     PhaseSerializer,
+    ProjectPhotoSerializer,
     ProjectWriteSerializer,
     TaskSerializer,
 )
@@ -68,6 +70,10 @@ def _project_detail(project, user):
         "managers": PersonSerializer(project.managers.all(), many=True).data,
         "passport": project.passport,
         "action_plan": project.action_plan,
+        "latitude": project.latitude,
+        "longitude": project.longitude,
+        "address": project.address,
+        "photos": ProjectPhotoSerializer(project.photos.select_related("uploaded_by__profile"), many=True).data,
         "imported": project.imported,
         "approved_at": project.approved_at,
         "template": project.template_id,
@@ -258,20 +264,82 @@ class ProjectViewSet(viewsets.ModelViewSet):
         return Response(AttachmentSerializer(qs, many=True).data)
 
     @action(detail=True, methods=["get", "post"], parser_classes=[MultiPartParser])
-    def photo(self, request, pk=None):
+    def photos(self, request, pk=None):
+        """Галерея: список и загрузка (несколько файлов за раз в поле file)."""
         p = self.get_object()
         if request.method == "POST":
             if not perm.can_work(request.user, p):
-                raise PermissionDenied("Недостаточно прав.")
-            f = request.FILES.get("file")
-            if not f or not (f.content_type or "").startswith("image/"):
-                raise ValidationError({"file": "Нужен файл изображения."})
-            p.photo = f
-            p.save(update_fields=["photo"])
-            return Response(status=204)
-        if not p.photo:
+                raise PermissionDenied("Загружать фото могут участники проекта.")
+            files = request.FILES.getlist("file")
+            if not files:
+                raise ValidationError({"file": "Файл не передан."})
+            for f in files:
+                if not (f.content_type or "").startswith("image/"):
+                    raise ValidationError({"file": f"«{f.name}» — не изображение."})
+                if f.size > PHOTO_MAX_MB * 1024 * 1024:
+                    raise ValidationError({"file": f"«{f.name}» больше {PHOTO_MAX_MB} МБ."})
+            last = p.photos.aggregate(m=Max("order"))["m"]
+            start = 0 if last is None else last + 1
+            for i, f in enumerate(files):
+                ProjectPhoto.objects.create(project=p, file=f, order=start + i, uploaded_by=request.user)
+            services.log(p, request.user, "Загружены фото", ", ".join(f.name for f in files))
+        return Response(ProjectPhotoSerializer(p.photos.select_related("uploaded_by__profile"), many=True).data)
+
+    @action(detail=True, methods=["get"])
+    def photo(self, request, pk=None):
+        """Обложка проекта (первое фото галереи)."""
+        cover = self.get_object().photos.first()
+        if not cover:
             return Response(status=404)
-        return FileResponse(p.photo.open("rb"), content_type=mimetypes.guess_type(p.photo.name)[0] or "image/jpeg")
+        return _image_response(cover)
+
+
+PHOTO_MAX_MB = 20
+
+
+def _image_response(ph):
+    return FileResponse(ph.file.open("rb"), content_type=mimetypes.guess_type(ph.file.name)[0] or "image/jpeg")
+
+
+class ProjectPhotoViewSet(mixins.UpdateModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    """Одно фото галереи: файл, подпись и дата, обложка, удаление."""
+    queryset = ProjectPhoto.objects.select_related("project", "uploaded_by__profile")
+    serializer_class = ProjectPhotoSerializer
+    http_method_names = ["get", "patch", "post", "delete"]
+
+    def get_queryset(self):
+        # видимость — как у проектов: фото чужого проекта не отдаём
+        return self.queryset.filter(project__in=Project.objects.filter(perm.visible_projects_q(self.request.user)))
+
+    @action(detail=True, methods=["get"])
+    def file(self, request, pk=None):
+        return _image_response(self.get_object())
+
+    def perform_update(self, ser):
+        ph = ser.instance
+        if not perm.can_work(self.request.user, ph.project):
+            raise PermissionDenied("Менять подписи могут участники проекта.")
+        ser.save()
+
+    @action(detail=True, methods=["post"])
+    def cover(self, request, pk=None):
+        ph = self.get_object()
+        if not perm.can_work(request.user, ph.project):
+            raise PermissionDenied("Выбрать обложку могут участники проекта.")
+        first = ph.project.photos.first()
+        if first and first.pk != ph.pk:
+            ph.order = first.order - 1
+            ph.save(update_fields=["order"])
+            services.log(ph.project, request.user, "Выбрана обложка проекта")
+        return Response(ProjectPhotoSerializer(ph.project.photos.select_related("uploaded_by__profile"), many=True).data)
+
+    def perform_destroy(self, ph):
+        if not (perm.can_manage(self.request.user, ph.project) or ph.uploaded_by_id == self.request.user.id):
+            raise PermissionDenied("Удалить фото может автор или владелец проекта.")
+        services.log(ph.project, self.request.user, "Удалено фото", ph.caption)
+        if not Project.objects.filter(photo=ph.file.name).exists():  # файл старого поля photo нужен для отката
+            ph.file.delete(save=False)
+        ph.delete()
 
 
 class AttachmentViewSet(mixins.DestroyModelMixin, viewsets.GenericViewSet):

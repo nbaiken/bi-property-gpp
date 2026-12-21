@@ -240,3 +240,12 @@ body {
 .raci-A { background: #1e1e4f; color: #fff; }
 .raci-R { background: #7c84de; color: #1e1e4f; }
 .raci-C { background: #fbd1ba; color: #7a3d1c; }
+
+/* метка проекта на карте (Leaflet divIcon): фирменный индиго, точка персикового акцента */
+.gpp-pin span {
+  display: block; width: 30px; height: 30px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+  background: #27348B; border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .35);
+}
+.gpp-pin span::after { content: ""; display: block; width: 9px; height: 9px; margin: 7.5px; border-radius: 50%; background: #FBD1BA; }
+/* своя стопка слоёв: внутренние z-index Leaflet (400+) не перекрывают модальные окна */
+.leaflet-container { font-family: inherit; z-index: 0; }
