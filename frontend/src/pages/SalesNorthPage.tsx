@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Anchor, Box, Card, Group, List, Loader, SegmentedControl, SimpleGrid, Stack, Table, Text, Title } from "@mantine/core";
+import { Alert, Anchor, Box, Card, Group, Loader, SegmentedControl, SimpleGrid, Stack, Table, Text, Title } from "@mantine/core";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Link } from "react-router-dom";
 import { api } from "../api";
@@ -21,7 +21,7 @@ type SalesProject = {
   // допущения расчёта: цена млн ₸/м², аванс (доля), рассрочка (мес), площади и откуда они
   a: { price: number; adv: number; inst: number; gba: number; gba30: number; gba_after: number; gla: number; gla30: number; eff: number; src: string };
 };
-type SalesPlan = { title: string; source: string; updated: string; months: string[]; projects: SalesProject[]; notes?: string[] };
+type SalesPlan = { title: string; source: string; updated: string; months: string[]; projects: SalesProject[] };
 
 const SRC = "/data/sales/north.json";
 const METRICS: Record<Metric, { t: string; u: string; k: number; d: number; c: string }> = {
@@ -241,7 +241,7 @@ function ByProjectsTable({ c, mk, per, ids, fz = "sm" }: { c: Calc; mk: Metric; 
   );
 }
 
-function Assumptions({ d, c, ids, notes = true, fz = "sm" }: { d: SalesPlan; c: Calc; ids: Record<string, number>; notes?: boolean; fz?: string }) {
+function Assumptions({ c, ids, fz = "sm" }: { c: Calc; ids: Record<string, number>; fz?: string }) {
   const pid = (p: SalesProject) => (p.dash_name ? ids[p.dash_name] : undefined);
   return (
     <Card>
@@ -275,9 +275,6 @@ function Assumptions({ d, c, ids, notes = true, fz = "sm" }: { d: SalesPlan; c: 
           </Table.Tbody>
         </Table>
       </div>
-      {notes && !!d.notes?.length && (
-        <List size="sm" spacing={6} mt="md">{d.notes.map((x) => <List.Item key={x}>{x}</List.Item>)}</List>
-      )}
     </Card>
   );
 }
@@ -318,10 +315,7 @@ function salesSlides(d: SalesPlan, c: Calc, ids: Record<string, number>): Slide[
     });
     out.push({ title: `${m.t} по проектам и годам, ${m.u}`, body: <Card padding="sm"><ByProjectsTable c={c} mk={k} per="y" ids={ids} fz="xs" /></Card> });
   }
-  out.push({ title: "Допущения расчёта", body: <Assumptions d={d} c={c} ids={ids} notes={false} fz="xs" /> });
-  if (d.notes?.length) {
-    out.push({ title: "Примечания", body: <Card><List size="sm" spacing="sm">{d.notes.map((x) => <List.Item key={x}>{x}</List.Item>)}</List></Card> });
-  }
+  out.push({ title: "Допущения расчёта", body: <Assumptions c={c} ids={ids} fz="xs" /> });
   return out;
 }
 
@@ -370,7 +364,7 @@ export default function SalesNorthPage() {
         <ByProjectsTable c={c} mk={mk} per={per} ids={ids} />
       </Card>
 
-      <Assumptions d={d} c={c} ids={ids} />
+      <Assumptions c={c} ids={ids} />
     </Stack>
   );
 }
