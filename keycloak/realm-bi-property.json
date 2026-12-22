@@ -1,0 +1,120 @@
+{
+  "realm": "bi-property",
+  "enabled": true,
+  "displayName": "BI Property",
+  "roles": {
+    "realm": [
+      {
+        "name": "ceo"
+      },
+      {
+        "name": "dev_director"
+      },
+      {
+        "name": "region_director"
+      },
+      {
+        "name": "dev_head"
+      },
+      {
+        "name": "dev_manager"
+      },
+      {
+        "name": "executor"
+      },
+      {
+        "name": "admin"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "gpp-frontend",
+      "name": "BI Property — проекты развития",
+      "publicClient": true,
+      "enabled": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": [
+        "http://localhost:3100/*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3100/*"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "kc.director",
+      "email": "kc.director@kc.bi-property.local",
+      "firstName": "Демо",
+      "lastName": "Директор (Keycloak)",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo-pass-2026",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "dev_director"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "kc.manager",
+      "email": "kc.manager@kc.bi-property.local",
+      "firstName": "Демо",
+      "lastName": "Менеджер (Keycloak)",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo-pass-2026",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "dev_manager"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "kc.admin",
+      "email": "kc.admin@kc.bi-property.local",
+      "firstName": "Демо",
+      "lastName": "Админ (Keycloak)",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo-pass-2026",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "admin"
+      ],
+      "requiredActions": []
+    }
+  ],
+  "requiredActions": [
+    {
+      "alias": "VERIFY_PROFILE",
+      "name": "Verify Profile",
+      "providerId": "VERIFY_PROFILE",
+      "enabled": false,
+      "defaultAction": false,
+      "priority": 90,
+      "config": {}
+    }
+  ]
+}

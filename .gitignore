@@ -22,3 +22,7 @@ npm-debug.log*
 .idea/
 .vscode/
 .DS_Store
+media/
+
+# Excel-модели ФЭМ не публикуем (репозиторий публичный)
+*.xlsx
